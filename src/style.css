@@ -42,11 +42,11 @@ body:has(.ui[data-hidden='true']), body:has(.ui[data-hidden='true']) canvas { cu
 .bodies.phases { left: var(--edge); gap: clamp(8px, 2vh, 20px); }
 .bodies.phases button { display: block; width: auto; text-align: left; padding: 5px 0 5px 14px; font-size: 13px; }
 .bodies.phases button::before { height: 100%; }
-.views { border: 0; max-height: none; mask-image: none; padding: 0; margin: 12px 0 0; overflow: visible; }
+.views { border: 0; max-height: none; mask-image: none; padding: 0; margin: 12px 0 0; overflow: visible; display: grid; grid-template-columns: 1fr 1fr; }
 .ui[data-tab='launch'] .heading { padding-bottom: 20px; }
 .ui[data-tab='launch'] .actions { margin-top: 18px; gap: 12px; }
 .ui[data-tab='launch'] .credit { margin-top: 18px; }
-.views button { border: 0; padding: 4.5px 0; color: #bdbbb7; }
+.views button { border: 0; padding: 5px 0; color: #bdbbb7; }
 .views button:disabled { opacity: .4; pointer-events: none; }
 .tick { position: absolute; top: 9px; width: 1px; height: 9px; background: #7c7a77; }
 .skymarks .way::before { content: ''; position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; }

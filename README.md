@@ -59,6 +59,7 @@ A body counts as visible if it is high enough while the sky is dark enough for i
 The route is calculated in the browser from gravity, thrust and drag, with the Moon at its real position. The launch window is the next one with daylight at both ends.
 Rocket figures are rounded public ones for a Starship-size vehicle. Simplified: one refuelling instead of many, no Sun or planet gravity, spherical Earth and Moon, and a steady wind-free atmosphere.
 `scripts/launch.py` bakes the launch area imagery (Sentinel-2 cloudless by EOX, with modified Copernicus Sentinel data 2016).
+The cabin in the Astronaut view is imagined.
 This project is not connected to SpaceX.
 
 ## Live imagery

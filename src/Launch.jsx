@@ -5,6 +5,7 @@ import { ROCKET, PAD, RE, RM, add, sub, mul, dot, cross, unit, len, enu } from '
 import { mission, PHASES, VIEWS, prepare, jump, advance, partAt, rate, clock, showAt } from './mission.js'
 import * as S from './space.js'
 import { makeShip, makeBooster, makePad, makeMaterials } from './rocket.js'
+import { makeCabin } from './cabin.js'
 import { loadTexture } from './textures.js'
 import { loadGround } from './Ground.jsx'
 import { loadStars, bvTint } from './Tonight.jsx'
@@ -44,10 +45,12 @@ function lens(plan, w, aspect) {
   const back = part.phase === 'return' && !w.joined, along = (mission.s - part.s)
   let shot = part.shot
   if (view === 'map') shot = 'map'
+  else if (view === 'inside') shot = 'inside'
   else if (view === 'onboard') shot = 'onboard'
   else if (view === 'ground' && T < m.catch + 60) shot = back ? 'tower' : 'pad'
   else if (view === 'ground' && T > m.final - 60) shot = 'touchdown'
   else if (view === 'follow') shot = back ? 'boost' : T < 13 ? 'low' : SHOTS[part.shot] ? part.shot : 'chase'
+  else if (view === 'ground') shot = SHOTS[part.shot] ? part.shot : 'chase'
   const tall = aspect < 0.8 ? 1.5 : 1
   const axis = back ? w.booster.axis : w.ship.axis, base = back ? w.bBase : w.base
 
@@ -55,6 +58,19 @@ function lens(plan, w, aspect) {
     const mid = mul(w.moon, 0.5), x = unit(w.moon), z = plan.normal, y = cross(z, x), p = clamp(1.05 + pitch, 0.1, 1.5), a = yaw - Math.PI / 2
     const dir = add(mul(add(mul(x, Math.cos(a)), y, Math.sin(a)), Math.cos(p)), z, Math.sin(p))
     return { shot, pos: add(mid, dir, len(w.moon) * Math.max(1.28, 1.62 / aspect) * zoom), look: mid, up: z, fov: 42 }
+  }
+  if (shot === 'inside') { // the seat faces the best view: ahead over the horizon, back at Earth, or towards the Moon
+    let up = w.up, ahead
+    if (part.shot === 'leaving') { ahead = unit(mul(w.base, -1)); up = plan.normal }
+    else if (part.shot === 'map' || part.shot === 'arrive') { ahead = unit(sub(w.moon, w.base)); up = plan.normal }
+    else {
+      plan.lunarPole ??= unit(cross(sub(plan.shipAt(m.lunar).r, plan.moon(m.lunar)), sub(plan.shipAt(m.lunar).v, plan.moonV(m.lunar))))
+      const fwd = w.onMoon ? unit(cross(plan.lunarPole, up)) : w.fwd, R = w.onMoon ? RM : RE, high = Math.max(0, len(sub(w.base, w.onMoon ? w.moon : [0, 0, 0])) - R), dip = Math.acos(R / (R + high)) * 0.95 + 0.07
+      ahead = add(mul(fwd, Math.cos(dip)), up, -Math.sin(dip))
+    }
+    const right = unit(cross(ahead, up)), top = cross(right, ahead), a = -yaw, p = clamp(pitch * -1, -1.2, 1.2)
+    const look = add(mul(add(mul(ahead, Math.cos(a)), right, Math.sin(a)), Math.cos(p)), top, Math.sin(p)), pos = add(w.base, w.ship.axis, 41 * M)
+    return { shot, pos, look: add(pos, look), up: top, fov: clamp((aspect < 0.8 ? 74 : 60) * zoom, 25, 88), shake: 0.5, cabin: { ahead, right, top } }
   }
   if (shot === 'onboard') {
     const side = unit(flat(cross(axis, plan.normal), axis)), h = back ? 62 : 33, out = back ? 7.6 : 7.2
@@ -149,8 +165,9 @@ function Flight({ plan, maps, land, stars, labels }) {
         fragmentShader: 'varying vec3 p; uniform vec3 a, b, c; uniform float k; void main() { float y = normalize(p).y; vec3 u = mix(b, a, 1. - exp(-max(y, 0.) * 4.)); vec3 d = mix(b * .8, c, 1. - exp(min(y, 0.) * k)); gl_FragColor = vec4(mix(d, u, smoothstep(-.02, .02, y)), 1.); }' })))
       const keep = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; const t = pm.fromScene(s, 0.01).texture; gl.toneMapping = keep; return t
     })()
-    return { far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
-      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
+    const cabin = makeCabin()
+    return { cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
+      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
   }, [plan, maps, land, stars])
   useEffect(() => () => { k.free(); rumble(0) }, [k])
 
@@ -212,7 +229,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     }
     const near = smooth((950 - Math.abs(T - mark.refuel)) / 520); k.tanker.visible = near > 0 && !map
     if (k.tanker.visible) { const s = unit(flat(w.up, w.ship.axis)); stand(k.tanker, add(add(w.base, s, -(9.3 + (1 - near) * 420) * M), w.ship.axis, (1 - near) * -260 * M), w.ship.axis) }
-    k.ship.visible = !map
+    k.ship.visible = !map && L.shot !== 'inside'
 
     // Pad and smoke
     const padFar = len(rel(pad)); k.pad.visible = padFar < 90000
@@ -244,7 +261,7 @@ function Flight({ plan, maps, land, stars, labels }) {
 
     // Light
     const shadowed = (c, R) => { const d = sub(w.base, c), b = dot(d, sun); return b > 0 ? 1 : smooth((len(add(d, sun, -b)) - R + 25) / 50) }
-    const seen = shadowed([0, 0, 0], RE) * shadowed(w.moon, RM - 4), focus = w.joined || partAt(mission.s).phase !== 'return' ? w.base : w.bBase
+    const seen = shadowed([0, 0, 0], RE) * shadowed(w.moon, RM - 4), focus = w.joined || L.cabin || partAt(mission.s).phase !== 'return' ? w.base : w.bBase
     const low2 = smooth(1 - alt / 60), range = k.pad.visible && alt < 1.5 ? 190 : 95, c = k.sun.shadow.camera
     set3(k.sun.target.position, rel(focus)); set3(k.sun.position, add(rel(focus), sun, 600)); k.sun.intensity = 3.3 * seen; k.sun.color.setRGB(1, 0.97 - 0.05 * low2, 0.93 - 0.13 * low2)
     if (c.right !== range) { Object.assign(c, { left: -range, right: range, top: range, bottom: -range, near: 100, far: 1100 }); c.updateProjectionMatrix() }
@@ -255,7 +272,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     k.near.environment = k.env(kind); k.near.environmentIntensity = kind === 'space' ? 2.5 : 0.25 + 0.75 * lit; k.near.environmentRotation.setFromQuaternion(v.q.setFromUnitVectors(v.a.set(0, 1, 0), set3(v.b, w.up)))
     const flame = (o, base, axis, f, joined) => { set3(o.position, rel(add(base, axis, -14 * M))); o.intensity = f * (joined ? 26000 : 5000) * (0.9 + 0.1 * Math.sin(time * 47)) }
     flame(k.glow, w.joined ? w.bBase : w.base, w.ship.axis, w.ship.fire * (alt > 60 ? 0.06 : 1), w.joined); if (w.booster) flame(k.glow2, w.bBase, w.booster.axis, w.booster.fire, false); else k.glow2.intensity = 0
-    rumble(mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' ? 0.7 : 0.15 + 0.85 * thick) + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
+    rumble(mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' || L.shot === 'inside' ? 0.7 : 0.15 + 0.85 * thick) + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
 
     // Names on the map
     for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base]]) {
@@ -264,9 +281,20 @@ function Flight({ plan, maps, land, stars, labels }) {
       n.style.visibility = ok ? 'visible' : 'hidden'; if (ok) n.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`
     }
 
+    if (L.cabin) {
+      const { ahead, right, top } = L.cabin, c2 = k.cabin, inv = (d) => v.c.set(dot(d, right), dot(d, top), -dot(d, ahead))
+      basis(c2.room, right, top, mul(ahead, -1)); c2.eye.quaternion.copy(camera.quaternion); c2.eye.fov = L.fov; c2.eye.aspect = camera.aspect; c2.eye.view = camera.view; c2.eye.updateProjectionMatrix()
+      // Felt weight: thrust over mass, or the ground holding the ship up
+      const push = (w.joined ? ROCKET.booster.thrust : ROCKET.ship.thrust) * w.ship.fire / w.ship.m * 1000 / 9.81, rest = T <= 0 ? 1 : T >= mark.land ? 0.165 : 0
+      const pull = inv(mul(w.ship.axis, -Math.max(push, rest))).clone()
+      c2.scene.environment = k.env('space'); c2.scene.environmentIntensity = 0.35
+      c2.update({ dt: Math.min(raw, 0.1), time, pull, sunDir: set3(v.a, sun), sunlight: seen * (1 - 0.25 * low2), daylight: lit * Math.max(low2, 0.6 * nearEarth, 0.35 * nearMoon), still: reduced() })
+      const f = figures(plan, T, w, false); c2.draw(Math.floor(time * 8), { clock: clock(T), speed: `${num.format(f.speed)} km/h`, heightName: w.onMoon ? 'Above site' : 'Altitude', height: distance(f.alt), engines: w.ship.fire ? `${w.ship.n} of ${w.joined ? 33 : 6}` : 'Off', count: w.joined ? 33 : 6, on: w.ship.fire ? w.ship.n : 0, fuel: w.ship.p / f.tank, part: partAt(mission.s).title, way: clamp(len(w.base) / len(w.moon), 0, 1) })
+    }
     gl.autoClear = false; gl.clear(); gl.shadowMap.autoUpdate = !map
     gl.render(k.far, k.lensFar)
     if (!map) { gl.clearDepth(); gl.render(k.near, camera) }
+    if (L.cabin) { gl.clearDepth(); gl.render(k.cabin.scene, k.cabin.eye) }
   }, 1)
   return null
 }
@@ -308,14 +336,19 @@ const num = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 const distance = (km) => (km < 1 ? `${num.format(Math.max(0, km * 1000))} m` : km < 100 ? `${km.toFixed(1)} km` : `${num.format(km)} km`)
 const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
+// What the instruments read
+function figures(plan, T, w, back) {
+  const m = plan.marks, v = back ? w.booster : w.ship, moon = w.onMoon
+  const speed = len(moon ? (T > m.descent ? sub(v.v, mul(sub(plan.siteAt(T + 1), plan.siteAt(T - 1)), 0.5)) : sub(v.v, plan.moonV(T))) : T < m.orbit ? sub(v.v, cross(plan.spin, v.r)) : v.v) * 3600
+  const alt = moon ? len(sub(v.r, w.moon)) - len(sub(plan.siteAt(T), w.moon)) : len(v.r) - RE
+  return { v, speed, alt: Math.max(0, alt), tank: back || w.joined ? ROCKET.booster.prop : ROCKET.ship.prop }
+}
+
 export function LaunchUI({ ready, failed, refresh }) {
   const { plan, T } = mission
   if (failed || !ready || !plan) return <section className="title" aria-live="polite"><h2>Flight to the Moon</h2><p>{failed ? 'The flight could not be prepared. Reload to try again.' : 'Working out the route'}</p></section>
-  const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined, idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
-  const v = back ? w.booster : w.ship, nearMoon = w.onMoon, ground = nearMoon ? plan.siteAt(T) : null
-  const speed = len(nearMoon ? (T > m.descent ? sub(v.v, mul(sub(plan.siteAt(T + 1), plan.siteAt(T - 1)), 0.5)) : sub(v.v, plan.moonV(T))) : T < m.orbit ? sub(v.v, cross(plan.spin, v.r)) : v.v) * 3600
-  const alt = nearMoon ? len(sub(v.r, w.moon)) - len(sub(ground, w.moon)) : len(v.r) - RE
-  const tank = back || w.joined ? ROCKET.booster.prop : ROCKET.ship.prop, r = rate(), atS = (mission.s / mission.total) * 100
+  const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined && mission.view !== 'inside', idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
+  const nearMoon = w.onMoon, { v, speed, alt, tank } = figures(plan, T, w, back), r = rate(), atS = (mission.s / mission.total) * 100
   const act = (f) => () => { f(); refresh() }
   const noGround = T > m.catch + 60 && T < m.final - 60
   return (
@@ -328,7 +361,7 @@ export function LaunchUI({ ready, failed, refresh }) {
         <div className="heading"><h3>{clock(T)}</h3><p>{mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${when.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>
         <dl>
           <div><dt>{back ? 'Booster speed' : 'Speed'}</dt><dd>{num.format(speed)} km/h</dd></div>
-          <div><dt>{nearMoon ? 'Above site' : 'Altitude'}</dt><dd>{distance(Math.max(0, alt))}</dd></div>
+          <div><dt>{nearMoon ? 'Above site' : 'Altitude'}</dt><dd>{distance(alt)}</dd></div>
           <div><dt>Engines</dt><dd>{v.fire ? `${v.n} of ${back || w.joined ? 33 : 6}` : 'Off'}</dd></div>
           <div><dt>Propellant</dt><dd>{Math.round((v.p / tank) * 100)}%</dd></div>
         </dl>

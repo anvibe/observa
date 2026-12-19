@@ -1,0 +1,76 @@
+# OBSERVA
+
+A digital observatory: the Sun, Earth, the Moon, Mars and Venus, lit and turned as they are right now.
+
+    npm install
+    npm run dev      # local
+    npm test         # astronomy checks
+    npm run build    # static site in dist/
+
+## How it works
+
+- `src/astro.js`: position, rotation and lighting of each body for any date (Astronomy Engine)
+- `src/Scene.jsx`, `src/shaders.js`: the 3D view (React Three Fiber)
+- `src/sim.js`: camera, time and travel between bodies (GSAP)
+- `src/bodies.js`: text, timeline ranges and landmarks
+- `src/Ground.jsx`, `src/places.json`: the 3D terrain you can fly over
+- `src/night.js`, `src/Tonight.jsx`: what is visible tonight, and the sky view
+- `src/feeds.js`, `src/Live.jsx`: live satellite photographs and the time-lapse
+- `scripts/terrain.py`: how elevation and imagery became `public/terrain`
+- `scripts/textures.py`: how the source maps became `public/textures`
+
+Keys: 1–5 choose a body, space plays time, + and − zoom, F cinematic mode, Esc goes back.
+On the ground: drag to look, scroll to zoom, click to fly there, arrow keys or WASD to move, Shift-drag to slide.
+
+## What is real and what is simulated
+
+Every view is a 3D simulation. Distances, phases, rotation and landmark positions are calculated.
+Earth is shown from a virtual viewpoint 48° round from the Sun. Its clouds are from one real day, not today.
+The Sun's surface and the cloud tops of Venus are artistic. "Explore surface" on Venus shows real radar data.
+
+## Terrain
+
+Each place is a real elevation model with satellite imagery on top. Low relief is raised, and the panel shows by how much.
+Shadows are calculated from the terrain. The sunlight slider sets a chosen light, not the real time of day.
+To add a place, add it to `src/places.json` and run `scripts/terrain.py` with its id.
+
+| Body | Imagery | Elevation |
+| --- | --- | --- |
+| Earth | Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), contains modified Copernicus Sentinel data 2016 | Mapzen / AWS Terrain Tiles |
+| Moon | JAXA Kaguya Terrain Camera, USGS WMS | LOLA and Kaguya merged, 59 m |
+| Mars | THEMIS 100 m; Jezero and Gale use CTX (NASA / JPL / MSSS / Caltech Murray Lab / Esri) | HRSC and MOLA blend, 200 m |
+| Venus | Magellan radar | Magellan altimetry, 4.6 km, so shapes are soft |
+
+## Tonight
+
+The place is either shared by the browser or picked from a city list that ships with the app. It is kept in this browser only and sent nowhere.
+A body counts as visible if it is high enough while the sky is dark enough for its brightness. Weather, hills and city lights are not considered.
+`scripts/sky.py` bakes the data in `public/sky`.
+
+| Data | Source |
+| --- | --- |
+| Stars and constellation lines | d3-celestial, © 2015 Olaf Frohn (BSD 3-Clause) |
+| Cities | GeoNames (CC BY 4.0) |
+| Positions and times | Astronomy Engine |
+
+## Live imagery
+
+The browser asks NOAA and NASA directly, with no key and no server. Feeds refresh every 4 minutes while the tab is open.
+Times come from the image file names, so they are capture times. The time-lapse covers about 24 hours, one frame an hour.
+
+| View | Source |
+| --- | --- |
+| Corona, Hot corona, Flares | NOAA SWPC, GOES-19 SUVI at 171, 195 and 304 Å |
+| Sunspots | NASA SDO HMI, listed by NOAA SWPC |
+| Americas, Pacific | NOAA STAR, GOES-19 and GOES-18 GeoColor |
+| Full Earth | NASA EPIC on DSCOVR, published in daily batches, often days later |
+
+## Sources
+
+| Map | Source |
+| --- | --- |
+| Moon colour and elevation | NASA SVS CGI Moon Kit (LRO LROC and LOLA) |
+| Mars | USGS Astrogeology WMS, MDIM 2.1 colour (NASA Viking) |
+| Venus | USGS Astrogeology WMS, Magellan colour (NASA) |
+| Earth day and night | NASA GIBS, Blue Marble and Black Marble |
+| Earth clouds | Derived from NASA GIBS, VIIRS NOAA-20 true colour, 21 March 2026 |

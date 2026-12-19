@@ -1,0 +1,276 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Scene, { toView } from './Scene.jsx'
+import { BODIES, indexOf, offsetLabel } from './bodies.js'
+import { bodyState } from './astro.js'
+import { sim, simDate, travel, zoom, resetView, setSurface, lookAt, rangeOf, moveCamera } from './sim.js'
+import { setSound, tune } from './sound.js'
+import { ICONS } from './icons.jsx'
+import { FEEDS } from './feeds.js'
+import GroundStage, { ground, groundZoom, groundReset, exaggeration } from './Ground.jsx'
+import { useTonight, TonightStage, TonightUI } from './Tonight.jsx'
+import { TARGETS } from './night.js'
+import { useLive, LiveStage, LiveUI } from './Live.jsx'
+
+const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+const GROUND_CREDIT = {
+  earth: <>Imagery: <a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless</a> by EOX, with modified Copernicus Sentinel data 2016<br />Height: Mapzen terrain tiles</>,
+  moon: 'Imagery: JAXA Kaguya. Height: NASA LOLA and Kaguya',
+  mars: 'Imagery: NASA THEMIS and CTX. Height: MOLA and HRSC',
+  venus: 'Radar imagery and height: NASA Magellan',
+}
+const sunLabel = (v) => (v < -0.8 ? 'Sunrise' : v < -0.25 ? 'Morning' : v <= 0.25 ? 'Midday' : v <= 0.8 ? 'Evening' : 'Sunset')
+
+const tabOf = () => ({ '#live': 'live', '#tonight': 'tonight' })[location.hash] || 'observe'
+
+export default function App() {
+  const [tab, setTab] = useState(tabOf)
+  const live = useLive(tab === 'live')
+  const tonight = useTonight(tab === 'tonight')
+  const [bodyId, setBodyId] = useState('moon')
+  const [surface, setSurfaceState] = useState(false)
+  const [spot, setSpot] = useState(null)
+  const [landed, setLanded] = useState(false) // terrain is on screen
+  const [sound, setSoundOn] = useState(false)
+  const [cinema, setCinema] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  const [error, setError] = useState(null)
+  const [, tick] = useState(0)
+  const ui = useRef()
+  const body = BODIES[indexOf(bodyId)]
+
+  // The render loop owns time; the interface samples it
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 100)
+    return () => clearInterval(t)
+  }, [])
+  const date = simDate()
+  const state = bodyState(bodyId, date)
+
+  const go = useCallback((id) => {
+    if (id === sim.body) { resetView(); return }
+    ground.playing = false
+    travel(id); setBodyId(id); setSurfaceState(false); setSpot(null); setError(null)
+    tune(BODIES[indexOf(id)].note)
+  }, [])
+
+  // The address keeps the tab, so it can be linked and the back button works
+  useEffect(() => {
+    const change = () => setTab(tabOf())
+    addEventListener('hashchange', change)
+    return () => removeEventListener('hashchange', change)
+  }, [])
+  const openLive = (id) => { if (live.feed.body !== id) live.select(id === 'sun' ? 'corona' : 'americas'); location.hash = 'live' }
+  const openObserve = (id) => { location.hash = 'observe'; if (id !== sim.body) go(id) }
+
+  const toggleSurface = (on) => {
+    setSurfaceState(on); setSpot(null); setSurface(on)
+    if (on) moveCamera({ dist: Math.min(sim.dist, sim.fit * 0.72) }, 1.8)
+    else resetView()
+  }
+  const visit = (i) => {
+    const { lat, lon } = body.landmarks[i]
+    ground.playing = false; ground.light = -0.62
+    setError(null); setSpot(i)
+    lookAt(toView(bodyState(bodyId, simDate()).basis, lat, lon))
+  }
+
+  useEffect(() => { document.querySelector('.spots [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [spot])
+  const place = surface && spot !== null ? body.landmarks[spot] : null
+  const onGround = tab === 'observe' && !!place
+  const leaveGround = () => { setSpot(null); ground.playing = false }
+  const toggleLight = () => { if (!ground.playing && ground.light >= 1) ground.light = -1; ground.playing = !ground.playing; tick((n) => n + 1) }
+  const setLight = (v) => { ground.playing = false; ground.light = Math.max(-1, Math.min(1, v)); tick((n) => n + 1) }
+
+  const togglePlay = useCallback(() => {
+    if (!sim.playing && sim.offset >= rangeOf()) sim.offset = -rangeOf()
+    sim.playing = !sim.playing
+    tick((n) => n + 1)
+  }, [])
+  const setOffset = (ms) => {
+    sim.playing = false
+    const r = rangeOf()
+    sim.offset = Math.abs(ms) < r * 0.012 ? 0 : Math.max(-r, Math.min(r, ms))
+    tick((n) => n + 1)
+  }
+
+  // Cinematic mode: fullscreen where the browser allows it, and the interface fades when idle
+  const enterCinema = () => {
+    setCinema(true)
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  const leaveCinema = useCallback(() => {
+    setCinema(false)
+    if (document.fullscreenElement) document.exitFullscreen()
+  }, [])
+  useEffect(() => {
+    const change = () => { if (!document.fullscreenElement) setCinema(false) }
+    document.addEventListener('fullscreenchange', change)
+    return () => document.removeEventListener('fullscreenchange', change)
+  }, [])
+  useEffect(() => {
+    sim.drift = ground.drift = cinema
+    if (!cinema) { setHidden(false); return }
+    let t, x, y
+    const hide = () => { setHidden(true); if (ui.current?.contains(document.activeElement)) document.activeElement.blur() }
+    const wake = (e) => {
+      if (e?.type === 'pointermove') { // ignore the jitter browsers send without real movement
+        const still = x !== undefined && Math.hypot(e.clientX - x, e.clientY - y) < 4
+        if (still) return
+        x = e.clientX; y = e.clientY
+        if (e.buttons) return // dragging the body keeps the view clean
+      }
+      setHidden(false); clearTimeout(t); t = setTimeout(hide, 2200)
+    }
+    t = setTimeout(hide, 900)
+    const events = ['pointermove', 'pointerup', 'keydown']
+    events.forEach((n) => addEventListener(n, wake))
+    return () => { clearTimeout(t); events.forEach((n) => removeEventListener(n, wake)) }
+  }, [cinema])
+
+  useEffect(() => {
+    const key = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.target.matches?.('input[type=text]')) return
+      const onControl = e.target.closest?.('button, a, input')
+      if (e.key === 'Escape') { if (cinema) leaveCinema(); else if (tab === 'tonight') tonight.setPicking(false); else if (onGround) leaveGround(); else if (tab === 'observe' && sim.surfaceMode) toggleSurface(false) }
+      else if (tab === 'tonight') {
+        if (tonight.picking) return
+        if (e.key === ' ' && !onControl) { e.preventDefault(); tonight.toggle() }
+        else if (e.key === '+' || e.key === '=') tonight.zoom(0.8)
+        else if (e.key === '-') tonight.zoom(1.25)
+        else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
+        else if (TARGETS[e.key - 1]) tonight.select(TARGETS[e.key - 1].id)
+      }
+      else if (tab === 'live') {
+        if (e.key === ' ' && !onControl) { e.preventDefault(); live.toggle() }
+        else if (e.key === '+' || e.key === '=') live.zoom(1.4)
+        else if (e.key === '-') live.zoom(1 / 1.4)
+        else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
+        else if (FEEDS[e.key - 1]) live.select(FEEDS[e.key - 1].id)
+      }
+      else if (onGround && e.key === ' ' && !onControl) { e.preventDefault(); toggleLight() }
+      else if (onGround && (e.key === '+' || e.key === '=')) groundZoom(0.75)
+      else if (onGround && e.key === '-') groundZoom(1.33)
+      else if (e.key === ' ' && !onControl) { e.preventDefault(); togglePlay() }
+      else if (e.key === '+' || e.key === '=') zoom(0.8)
+      else if (e.key === '-') zoom(1.25)
+      else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
+      else if (BODIES[e.key - 1]) go(BODIES[e.key - 1].id)
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  })
+
+  const range = body.range, isNow = sim.offset === 0 && !sim.playing
+  const at = 50 + (sim.offset / range) * 50
+  const credit = surface && body.surfaceCredit ? body.surfaceCredit : body.credit
+
+  return (
+    <>
+      <div className="stage" data-off={tab !== 'observe'}><Scene onError={setError} paused={tab !== 'observe' || (onGround && landed)} /></div>
+      {onGround && <GroundStage place={place} onReady={setLanded} onFail={(id) => { setError(id); setSpot(null) }} />}
+      {tab === 'live' && <LiveStage live={live} />}
+      {tab === 'tonight' && <TonightStage tonight={tonight} />}
+
+      <div className="marks" aria-hidden="true" hidden={tab !== 'observe' || onGround}>
+        {body.landmarks.map(({ name }, i) => (
+          <div key={bodyId + name} onClick={() => visit(i)} ref={(n) => { sim.labels[i] = n }} className="mark"><span>{name}</span></div>
+        ))}
+      </div>
+
+      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-close={onGround || tab === 'tonight' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
+        <div className="shade" />
+        <header>
+          <h1 className="logo">
+            <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="15" cy="17" r="12.500" fill="none" stroke="currentColor" opacity=".75" /><circle cx="24.500" cy="8" r="3" fill="currentColor" /></svg>
+            OBSERVA
+          </h1>
+          <nav className="tabs" aria-label="Sections">
+            <a href="#observe" aria-current={tab === 'observe' ? 'page' : undefined}>Observe</a>
+            <a href="#live" aria-current={tab === 'live' ? 'page' : undefined}>Live imagery</a>
+            <a href="#tonight" aria-current={tab === 'tonight' ? 'page' : undefined}>Tonight</a>
+          </nav>
+          <div className="tools">
+            <button aria-label="Ambient sound" aria-pressed={sound} title="Ambient sound"
+              onClick={() => { setSound(!sound, body.note); setSoundOn(!sound) }}>{sound ? ICONS.sound : ICONS.mute}</button>
+            <button aria-label="Cinematic mode" aria-pressed={cinema} title="Cinematic mode (F)"
+              onClick={cinema ? leaveCinema : enterCinema}>{ICONS.full}</button>
+          </div>
+        </header>
+
+        {tab === 'live' ? <LiveUI live={live} onObserve={openObserve} /> : tab === 'tonight' ? <TonightUI tonight={tonight} onObserve={openObserve} /> : <>
+        <nav className="bodies" aria-label="Choose a body">
+          {BODIES.map((b) => (
+            <button key={b.id} aria-current={b.id === bodyId || undefined} onClick={() => go(b.id)}>
+              <img src={`/thumbs/${b.id}.webp`} width="30" height="30" alt="" />{b.name}
+            </button>
+          ))}
+        </nav>
+
+        <section className="title" aria-live="polite">
+          <h2>{place ? place.name : body.title}</h2>
+          <p>{place ? (landed ? 'Drag to look, scroll to zoom, click to fly there' : 'Loading terrain') : body.subtitle}</p>
+        </section>
+
+        <aside className="panel" aria-label="Observation">
+          <div className="heading">
+            <h3>{surface ? 'Surface' : 'Observation'}</h3>
+            <p>{place ? `Real terrain, height ×${exaggeration(place)}` : surface && body.landmarks.some((p) => p.id === error) ? 'That place did not load' : surface && body.landmarks.length ? 'Choose a place to land' : error === bodyId ? 'Surface map did not load' : surface && bodyId === 'venus' ? 'Radar view' : 'Simulated view'}</p>
+          </div>
+          {surface && body.landmarks.length > 0 ? (
+            <ul className="spots" tabIndex={-1}>
+              {body.landmarks.map(({ name, note }, i) => (
+                <li key={name}><button aria-pressed={spot === i} onClick={() => visit(i)}><span>{name}</span><em>{note}</em></button></li>
+              ))}
+            </ul>
+          ) : (
+            <dl>{body.rows(state).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          )}
+          <div className="actions">
+            <button className="cta" onClick={() => place ? leaveGround() : toggleSurface(!surface)}>{place ? 'Back to globe' : surface ? 'Back to orbit' : 'Explore surface'}</button>
+            {['sun', 'earth'].includes(bodyId) ? <button className="quiet" onClick={() => openLive(bodyId)}>View imagery</button> :
+            <a className="quiet" href={body.imagery} target="_blank" rel="noreferrer">View imagery<i className="sr"> on NASA’s site, opens a new tab</i></a>}
+          </div>
+          <p className="credit">{place ? GROUND_CREDIT[bodyId] : credit}</p>
+        </aside>
+
+        <div className="controls">
+          <div className="set">
+            <button className="box" aria-label="Reset view" title="Reset view" onClick={onGround ? groundReset : resetView}>{ICONS.planet}</button>
+            <span className="gap" />
+            <button className="box" aria-label="Zoom out" title="Zoom out" onClick={() => onGround ? groundZoom(1.33) : zoom(1.25)}>{ICONS.minus}</button>
+            <button className="box" aria-label="Zoom in" title="Zoom in" onClick={() => onGround ? groundZoom(0.75) : zoom(0.8)}>{ICONS.plus}</button>
+            <span className="rule" />
+            {onGround ? <button className="box" aria-label={ground.playing ? 'Pause sunlight' : 'Play sunlight'} title={ground.playing ? 'Pause' : 'Move the Sun'} onClick={toggleLight}>{ground.playing ? ICONS.pause : ICONS.play}</button> :
+            <button className="box" aria-label={sim.playing ? 'Pause time' : 'Play time'} title={sim.playing ? 'Pause' : 'Play'} onClick={togglePlay}>{sim.playing ? ICONS.pause : ICONS.play}</button>}
+          </div>
+          {onGround ? <div className="time">
+            <button aria-label="Earlier light" onClick={() => setLight(ground.light - 0.25)}>{ICONS.prev}</button>
+            <div className="track">
+              <span className="when" style={{ left: `${50 + ground.light * 50}%` }}>{sunLabel(ground.light)}</span>
+              <div className="ticks">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
+              <b style={{ left: `${50 + ground.light * 50}%` }} />
+              <input type="range" aria-label="Sunlight" aria-valuetext={sunLabel(ground.light)} min={-100} max={100} value={Math.round(ground.light * 100)} onChange={(e) => setLight(e.target.value / 100)} />
+              <time>Sunlight</time>
+            </div>
+            <button aria-label="Later light" onClick={() => setLight(ground.light + 0.25)}>{ICONS.next}</button>
+          </div> :
+          <div className="time">
+            <button aria-label="Step back" onClick={() => setOffset(sim.offset - range / 8)}>{ICONS.prev}</button>
+            <div className="track">
+              <button className="when" style={{ left: `${at}%` }} disabled={isNow} onClick={() => setOffset(0)} title={isNow ? undefined : 'Back to now'}>{offsetLabel(sim.offset)}</button>
+              <div className="ticks">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
+              <b style={{ left: `${at}%` }} />
+              <input type="range" aria-label="Time" aria-valuetext={`${offsetLabel(sim.offset)}, ${fmtDate.format(date)}`}
+                min={-1000} max={1000} value={Math.round((sim.offset / range) * 1000)} onChange={(e) => setOffset((e.target.value / 1000) * range)} />
+              <time dateTime={date.toISOString()}>{fmtDate.format(date)}</time>
+            </div>
+            <button aria-label="Step forward" onClick={() => setOffset(sim.offset + range / 8)}>{ICONS.next}</button>
+          </div>}
+        </div>
+        </>}
+      </div>
+    </>
+  )
+}

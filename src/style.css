@@ -37,6 +37,22 @@ button:disabled { cursor: default; }
 .ui[data-hidden='true'] { opacity: 0; transition-duration: 1.4s; }
 body:has(.ui[data-hidden='true']), body:has(.ui[data-hidden='true']) canvas { cursor: none; }
 
+/* Launch */
+.ui[data-tab='launch'] .shade { opacity: .85; }
+.bodies.phases { left: var(--edge); gap: clamp(8px, 2vh, 20px); }
+.bodies.phases button { display: block; width: auto; text-align: left; padding: 5px 0 5px 14px; font-size: 13px; }
+.bodies.phases button::before { height: 100%; }
+.views { border: 0; max-height: none; mask-image: none; padding: 0; margin: 12px 0 0; overflow: visible; }
+.ui[data-tab='launch'] .heading { padding-bottom: 20px; }
+.ui[data-tab='launch'] .actions { margin-top: 18px; gap: 12px; }
+.ui[data-tab='launch'] .credit { margin-top: 18px; }
+.views button { border: 0; padding: 4.5px 0; color: #bdbbb7; }
+.views button:disabled { opacity: .4; pointer-events: none; }
+.tick { position: absolute; top: 9px; width: 1px; height: 9px; background: #7c7a77; }
+.skymarks .way::before { content: ''; position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; }
+.skymarks .way.on::before { background: var(--amber); }
+.skymarks .way.on span { color: var(--amber); top: -22px; }
+
 /* Tonight */
 .bodies .faint { opacity: .42; }
 .bodies .faint[aria-current], .bodies .faint:hover { opacity: .8; }
@@ -160,6 +176,7 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
   .controls { left: auto; right: 32px; translate: none; }
 }
 @media (max-height: 700px) and (min-width: 820px) {
+  .views { margin-top: 10px; }
   .title, .controls { bottom: 40px; }
   .panel { top: 100px; }
   .heading { padding: 0 0 16px; }
@@ -202,6 +219,13 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
 }
 @media (max-width: 819px) {
   .note { top: 33%; }
+  .bodies.phases { translate: none; left: auto; margin: 26px var(--edge) 0; overflow-x: auto; gap: 20px; scrollbar-width: none; justify-content: flex-start; }
+  .bodies.phases button { flex: none; padding: 8px 0 4px; }
+  .bodies.phases button::before { left: 0; width: 100%; height: 1.5px; }
+  .ui[data-tab='launch'] dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .views { margin: 0; border-bottom: 1px solid var(--line); }
+  .views button { padding: 9px 0; white-space: nowrap; }
+  .tabs { gap: 20px; }
   .bodies.feeds { translate: none; justify-content: flex-start; overflow-x: auto; gap: 4px; scrollbar-width: none; }
   .bodies.feeds button { flex: none; width: 68px; }
   .bodies.feeds button::before { left: 18px; }

@@ -20,6 +20,20 @@ function build() {
     return { o, r }
   })
 }
+// Engine noise for the launch: filtered noise that follows the thrust
+let roar
+export function rumble(level) {
+  if (!ctx) return
+  if (!roar) {
+    if (!level) return
+    const n = ctx.sampleRate * 4, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), src = ctx.createBufferSource(), low = ctx.createBiquadFilter(); let y = 0
+    for (let i = 0; i < n; i++) { y = y * 0.97 + (Math.random() * 2 - 1) * 0.16; d[i] = y }
+    for (let i = 0; i < 4000; i++) d[i] = d[i] * (i / 4000) + d[n - 4000 + i] * (1 - i / 4000)
+    src.buffer = b; src.loop = true; src.loopEnd = (n - 4000) / ctx.sampleRate; low.type = 'lowpass'; low.frequency.value = 260
+    roar = ctx.createGain(); roar.gain.value = 0; src.connect(low); low.connect(roar); roar.connect(master); src.start()
+  }
+  roar.gain.setTargetAtTime(level * 1.5, ctx.currentTime, 0.15)
+}
 export function tune(note) {
   if (!ctx) return
   while (note > 115) note /= 2

@@ -41,7 +41,7 @@ const bitmap = async (url, options) => {
   return createImageBitmap(await r.blob(), options)
 }
 
-async function loadGround(place) {
+export async function loadGround(place, exact = false) {
   const [hb, ib] = await Promise.all([
     bitmap(`/terrain/${place.id}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
     bitmap(`/terrain/${place.id}.webp`, { imageOrientation: 'flipY' }),
@@ -51,7 +51,7 @@ async function loadGround(place) {
   ctx.drawImage(hb, 0, 0); hb.close()
   const px = ctx.getImageData(0, 0, n, n).data
   const [lo, hi] = heightsInfo[place.id]
-  const k = ((hi - lo) / 1000 / place.km) * 2 * exaggeration(place)
+  const k = ((hi - lo) / 1000 / place.km) * 2 * (exact ? 1 : exaggeration(place))
   const h = new Float32Array(n * n)
   for (let i = 0; i < h.length; i++) h[i] = ((px[i * 4] * 256 + px[i * 4 + 1]) / 65535) * k
 

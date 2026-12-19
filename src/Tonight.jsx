@@ -123,7 +123,7 @@ const TINT = { venus: [1, 0.96, 0.86], jupiter: [1, 0.9, 0.74], mars: [1, 0.52, 
 const POINTS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 const ADD = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }
 
-const bvTint = (bv) => { const k = clamp((bv + 0.3) / 1.9, 0, 1); return [0.72 + 0.28 * Math.min(1, k * 2.4), 0.82 + 0.1 * Math.sin(k * 3), 1 - 0.42 * k] }
+export const bvTint = (bv) => { const k = clamp((bv + 0.3) / 1.9, 0, 1); return [0.72 + 0.28 * Math.min(1, k * 2.4), 0.82 + 0.1 * Math.sin(k * 3), 1 - 0.42 * k] }
 
 function Sky({ tonight, stars, labels }) {
   const { camera, gl, size } = useThree()
@@ -267,7 +267,7 @@ function Sky({ tonight, stars, labels }) {
 }
 
 let starData
-const loadStars = () => (starData ??= fetch('/sky/stars.json').then((r) => { if (!r.ok) throw new Error('stars'); return r.json() }).then((d) => ({
+export const loadStars = () => (starData ??= fetch('/sky/stars.json').then((r) => { if (!r.ok) throw new Error('stars'); return r.json() }).then((d) => ({
   ...d, named: d.stars.filter((s) => s[4]).map(([ra, dec, , , name]) => { const a = (ra * Math.PI) / 180, b = (dec * Math.PI) / 180; return { name, eq: [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)] } }),
 })).catch((e) => { starData = null; throw e }))
 

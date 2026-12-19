@@ -9,6 +9,8 @@ import { FEEDS } from './feeds.js'
 import GroundStage, { ground, groundZoom, groundReset, exaggeration } from './Ground.jsx'
 import { useTonight, TonightStage, TonightUI } from './Tonight.jsx'
 import { TARGETS } from './night.js'
+import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo } from './Launch.jsx'
+import { mission, PHASES } from './mission.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
 
 const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -21,7 +23,7 @@ const GROUND_CREDIT = {
 }
 const sunLabel = (v) => (v < -0.8 ? 'Sunrise' : v < -0.25 ? 'Morning' : v <= 0.25 ? 'Midday' : v <= 0.8 ? 'Evening' : 'Sunset')
 
-const tabOf = () => ({ '#live': 'live', '#tonight': 'tonight' })[location.hash] || 'observe'
+const tabOf = () => ({ '#live': 'live', '#tonight': 'tonight', '#launch': 'launch' })[location.hash] || 'observe'
 
 export default function App() {
   const [tab, setTab] = useState(tabOf)
@@ -36,6 +38,7 @@ export default function App() {
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState(null)
   const [, tick] = useState(0)
+  const [flight, setFlight] = useState('wait') // wait, ready or failed
   const ui = useRef()
   const body = BODIES[indexOf(bodyId)]
 
@@ -142,6 +145,13 @@ export default function App() {
         else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
         else if (TARGETS[e.key - 1]) tonight.select(TARGETS[e.key - 1].id)
       }
+      else if (tab === 'launch') {
+        if (e.key === ' ' && !onControl) { e.preventDefault(); launchToggle() }
+        else if (e.key === '+' || e.key === '=') launchZoom(0.8)
+        else if (e.key === '-') launchZoom(1.25)
+        else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
+        else if (mission.plan && PHASES[e.key - 1]) launchGo(mission.parts.find((x) => x.phase === PHASES[e.key - 1].id).s)
+      }
       else if (tab === 'live') {
         if (e.key === ' ' && !onControl) { e.preventDefault(); live.toggle() }
         else if (e.key === '+' || e.key === '=') live.zoom(1.4)
@@ -172,6 +182,7 @@ export default function App() {
       {onGround && <GroundStage place={place} onReady={setLanded} onFail={(id) => { setError(id); setSpot(null) }} />}
       {tab === 'live' && <LiveStage live={live} />}
       {tab === 'tonight' && <TonightStage tonight={tonight} />}
+      {tab === 'launch' && <LaunchStage onReady={(ok) => setFlight(ok ? 'ready' : 'wait')} onFail={() => setFlight('failed')} />}
 
       <div className="marks" aria-hidden="true" hidden={tab !== 'observe' || onGround}>
         {body.landmarks.map(({ name }, i) => (
@@ -179,7 +190,7 @@ export default function App() {
         ))}
       </div>
 
-      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-close={onGround || tab === 'tonight' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
+      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
         <div className="shade" />
         <header>
           <h1 className="logo">
@@ -190,6 +201,7 @@ export default function App() {
             <a href="#observe" aria-current={tab === 'observe' ? 'page' : undefined}>Observe</a>
             <a href="#live" aria-current={tab === 'live' ? 'page' : undefined}>Live imagery</a>
             <a href="#tonight" aria-current={tab === 'tonight' ? 'page' : undefined}>Tonight</a>
+            <a href="#launch" aria-current={tab === 'launch' ? 'page' : undefined}>Launch</a>
           </nav>
           <div className="tools">
             <button aria-label="Ambient sound" aria-pressed={sound} title="Ambient sound"
@@ -199,7 +211,7 @@ export default function App() {
           </div>
         </header>
 
-        {tab === 'live' ? <LiveUI live={live} onObserve={openObserve} /> : tab === 'tonight' ? <TonightUI tonight={tonight} onObserve={openObserve} /> : <>
+        {tab === 'live' ? <LiveUI live={live} onObserve={openObserve} /> : tab === 'tonight' ? <TonightUI tonight={tonight} onObserve={openObserve} /> : tab === 'launch' ? <LaunchUI ready={flight === 'ready'} failed={flight === 'failed'} refresh={() => tick((n) => n + 1)} /> : <>
         <nav className="bodies" aria-label="Choose a body">
           {BODIES.map((b) => (
             <button key={b.id} aria-current={b.id === bodyId || undefined} onClick={() => go(b.id)}>

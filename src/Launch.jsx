@@ -1,0 +1,363 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { ROCKET, PAD, RE, RM, add, sub, mul, dot, cross, unit, len, enu } from './flight.js'
+import { mission, PHASES, VIEWS, prepare, jump, advance, partAt, rate, clock, showAt } from './mission.js'
+import * as S from './space.js'
+import { makeShip, makeBooster, makePad, makeMaterials } from './rocket.js'
+import { loadTexture } from './textures.js'
+import { loadGround } from './Ground.jsx'
+import { loadStars, bvTint } from './Tonight.jsx'
+import places from './places.json'
+import { rumble } from './sound.js'
+import { reduced } from './sim.js'
+import { ICONS } from './icons.jsx'
+
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
+const M = 0.001, MOUNT = 20, STACK = 72.4 // km per metre; height of the launch mount; where the ship sits on the booster
+const flat = (v, up) => add(v, up, -dot(v, up))
+const set3 = (o, a, s = 1) => o.set(a[0] * s, a[1] * s, a[2] * s)
+
+// Where everything is at one moment, in km from the Earth's centre
+function worldAt(plan, T) {
+  const m = plan.marks, ship = plan.shipAt(T), booster = plan.boosterAt(T), moon = plan.moon(T), joined = T < m.sep
+  const lift = T < m.sep ? 1 : 0, gap = joined ? STACK : STACK * (1 - smooth((T - m.sep) / 240))
+  const bottom = add(ship.r, ship.axis, MOUNT * M * (lift || 1 - smooth((T - m.sep) / 240)))
+  const onMoon = T > m.brake - 4e4, legs = smooth((T - m.final + 20) / 9)
+  let base = T > m.depart ? ship.r : add(bottom, ship.axis, gap * M)
+  if (legs > 0) base = add(base, unit(sub(ship.r, moon)), 4.2 * legs * M)
+  const bBase = joined ? bottom : add(booster.r, booster.axis, T < m.catch ? MOUNT * M * (1 - smooth((T - m.sep) / 60)) : 0)
+  const home = onMoon ? moon : [0, 0, 0], up = unit(sub(base, home)), vel = onMoon ? sub(ship.v, plan.moonV(T)) : ship.v
+  const ground = cross(plan.spin, ship.r), wind = T < m.sep ? sub(ship.v, ground) : vel
+  let fwd = flat(vel, up); fwd = len(fwd) > 0.02 && T < m.final ? unit(fwd) : unit(cross(mul(plan.normal, onMoon ? -1 : 1), up))
+  return { T, ship, booster, joined, base, bBase, moon, onMoon, up, fwd, vel: wind, legs }
+}
+
+const SHOTS = { // frame, yaw, pitch, distance in metres, field of view, slow drift
+  low: ['local', 2.35, 0.2, 430, 38, 0.012], chase: ['local', 2.2, 0.16, 210, 40, 0.015], split: ['local', 1.45, 0.08, 330, 40, 0.01],
+  boost: ['local', 1.1, 0.22, 190, 40, 0.02], boostfall: ['local', 0.7, 0.5, 170, 42, 0.03], orbit: ['local', 2.5, 0.2, 130, 42, 0.03], refuel: ['local', 2.05, 0.26, 135, 42, 0.02],
+  burn: ['local', 2.65, 0.13, 150, 42, 0.012], leaving: ['away', 0.2, 0.12, 120, 42, 0.014], arrive: ['moonward', 2.78, 0.08, 120, 42, 0.012], landed: ['sunward', 0.75, 0.07, 150, 42, 0.02],
+}
+
+function lens(plan, w, aspect) {
+  const { T } = w, m = plan.marks, part = partAt(mission.s), { yaw, pitch, zoom, view } = mission
+  const back = part.phase === 'return' && !w.joined, along = (mission.s - part.s)
+  let shot = part.shot
+  if (view === 'map') shot = 'map'
+  else if (view === 'onboard') shot = 'onboard'
+  else if (view === 'ground' && T < m.catch + 60) shot = back ? 'tower' : 'pad'
+  else if (view === 'ground' && T > m.final - 60) shot = 'touchdown'
+  else if (view === 'follow') shot = back ? 'boost' : T < 13 ? 'low' : SHOTS[part.shot] ? part.shot : 'chase'
+  const tall = aspect < 0.8 ? 1.5 : 1
+  const axis = back ? w.booster.axis : w.ship.axis, base = back ? w.bBase : w.base
+
+  if (shot === 'map') {
+    const mid = mul(w.moon, 0.5), x = unit(w.moon), z = plan.normal, y = cross(z, x), p = clamp(1.05 + pitch, 0.1, 1.5), a = yaw - Math.PI / 2
+    const dir = add(mul(add(mul(x, Math.cos(a)), y, Math.sin(a)), Math.cos(p)), z, Math.sin(p))
+    return { shot, pos: add(mid, dir, len(w.moon) * Math.max(1.28, 1.62 / aspect) * zoom), look: mid, up: z, fov: 42 }
+  }
+  if (shot === 'onboard') {
+    const side = unit(flat(cross(axis, plan.normal), axis)), h = back ? 62 : 33, out = back ? 7.6 : 7.2
+    const s = add(mul(side, Math.cos(yaw + 0.5)), cross(axis, side), Math.sin(yaw + 0.5))
+    const pos = add(add(base, axis, h * M), s, out * M)
+    return { shot, pos, look: add(add(base, axis, (h - 60) * M), s, (13 + pitch * 40) * M), up: s, fov: clamp(62 * zoom, 25, 85), shake: 0.3 }
+  }
+  if (shot === 'pad' || shot === 'tower' || shot === 'touchdown') {
+    const moonSide = shot === 'touchdown', site = moonSide ? plan.siteAt(T) : plan.padAt(T), g = enu(unit(sub(site, moonSide ? w.moon : [0, 0, 0])), (moonSide ? plan.moonAxes(T) : plan.earthAxes(T))[1])
+    const sun = plan.sun(T), sunAz = Math.atan2(dot(sun, g.e), dot(sun, g.n)), az = (moonSide ? sunAz + 1.0 : shot === 'tower' ? 2.0 : 2.35) + yaw
+    const d = (moonSide ? 150 : shot === 'tower' ? 260 : 250) * tall * clamp(zoom, 0.35, 4), high = moonSide ? 14 : shot === 'tower' ? 30 : 4
+    const pos = add(add(site, add(mul(g.e, Math.sin(az)), g.n, Math.cos(az)), d * M), g.u, (high + Math.max(0, pitch) * d) * M)
+    const mid = add(base, axis, (moonSide ? 22 : back ? 34 : w.joined ? -8 : 20) * M), far = len(sub(mid, pos)) / M
+    const size = moonSide ? 95 : back ? 150 : 190
+    return { shot, pos, look: mid, up: g.u, fov: clamp((2 * Math.atan(size * tall / 2 / far) * 180) / Math.PI, 1.2, 46), shake: shot === 'pad' ? 0.6 : 0.2 }
+  }
+  let [frame, y0, p0, dist, fov, drift] = SHOTS[shot] || SHOTS.chase
+  const apart = shot === 'split' && !w.joined ? len(sub(w.base, w.bBase)) / M : 0
+  if (shot === 'split') dist = 250 + Math.max(0, apart - 60) * 1.15
+  let up = w.up, fwd = w.fwd
+  if (frame === 'away') { fwd = unit(w.base); up = plan.normal } else if (frame === 'moonward') { fwd = unit(sub(w.moon, w.base)); up = plan.normal }
+  else if (frame === 'sunward') fwd = unit(flat(plan.sun(T), up))
+  if (back) { up = unit(w.bBase); fwd = unit(cross(plan.normal, up)) }
+  const a = y0 + yaw + (reduced() ? 0 : along * drift), p = clamp(p0 + pitch, -1.4, 1.5), side = cross(fwd, up)
+  const dir = add(mul(add(mul(fwd, Math.cos(a)), side, Math.sin(a)), Math.cos(p)), up, Math.sin(p))
+  const target = apart ? add(mul(add(w.base, w.bBase), 0.5), axis, 32 * M) : add(base, axis, (back ? 34 : w.joined ? (shot === 'split' ? -4 : -10) : 24) * M)
+  let pos = add(target, dir, dist * tall * zoom * M)
+  const floor = w.onMoon ? plan.siteAt(T) : plan.padAt(T), n = unit(sub(floor, w.onMoon ? w.moon : [0, 0, 0])), h = dot(sub(pos, floor), n)
+  if (h < 5 * M && len(sub(pos, floor)) < 3) pos = add(pos, n, 5 * M - h)
+  return { shot, pos, look: target, up, fov }
+}
+
+function puffs(kind, plan) {
+  const born = [], way = []; let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  if (kind === 0) for (let i = 0; i < 420; i++) {
+    const a = rnd() * 6.283, v = 30 + rnd() * 130; born.push(Math.cos(a) * 6, 6 + rnd() * 5, Math.sin(a) * 6, -2.6 + rnd() * 11); way.push(Math.cos(a) * v, 0.6 + rnd() * 3.2, Math.sin(a) * v, 0)
+  } else if (kind === 1) {
+    let T = 3, last = null
+    while (T < 78) {
+      const p = plan.shipAt(T), o = plan.padAt(T), g = enu(unit(o), plan.earthAxes(0)[1]), d = sub(p.r, o), q = [dot(d, g.e) / M, dot(d, g.u) / M, -dot(d, g.n) / M], size = 9 + T * 0.75
+      if (!last || Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]) > size * 0.8) { last = q; born.push(q[0], q[1] - 45 + MOUNT, q[2], T + 0.12); way.push((rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size, size) }
+      T += 0.04
+    }
+  } else for (let i = 0; i < 260; i++) { const a = rnd() * 6.283; born.push(1, rnd(), 0, 0); way.push(Math.cos(a), 0, Math.sin(a), 0.8 + rnd() * 1.4) }
+  const g = new THREE.InstancedBufferGeometry(); g.index = new THREE.PlaneGeometry(1, 1).index; g.setAttribute('position', new THREE.PlaneGeometry(1, 1).attributes.position)
+  g.setAttribute('born', new THREE.InstancedBufferAttribute(new Float32Array(born), 4)); g.setAttribute('way', new THREE.InstancedBufferAttribute(new Float32Array(way), 4)); g.instanceCount = born.length / 4
+  const m = new THREE.ShaderMaterial({ vertexShader: S.puffVertex, fragmentShader: S.puffFragment, transparent: true, depthWrite: false,
+    uniforms: { uT: { value: 0 }, uKind: { value: kind }, uDpr: { value: 1 }, uWind: { value: new THREE.Vector3(2.5, 0, 1.5) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uSunV: { value: new THREE.Vector3() } } })
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; return o
+}
+
+function Flight({ plan, maps, land, stars, labels }) {
+  const { gl, camera, size } = useThree()
+  const k = useMemo(() => {
+    gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05
+    const far = new THREE.Scene(), near = new THREE.Scene(), lensFar = new THREE.PerspectiveCamera(42, 1, 0.0001, 1e4)
+    const u = { uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3() }, uEarthUp: { value: new THREE.Vector3() }, uMoonUp: { value: new THREE.Vector3() }, uPadE: { value: new THREE.Vector3() }, uPadN: { value: new THREE.Vector3() }, uPadKm: { value: new THREE.Vector3() },
+      uEarthH: { value: 0 }, uMoonH: { value: 0 }, uClear: { value: 1 }, uSunSize: { value: 0.0075 }, uEarthM: { value: new THREE.Matrix3() }, uMoonM: { value: new THREE.Matrix3() }, uPad: { value: new THREE.Vector2(PAD.lon, PAD.lat).multiplyScalar(Math.PI / 180) },
+      uSite: { value: new THREE.Vector4((plan.site.lon * Math.PI) / 180, (plan.site.lat * Math.PI) / 180, plan.site.km, 0) }, uSiteOn: { value: land ? 1 : 0 }, uSiteMap: { value: land?.map || null },
+      uDay: { value: maps[0] }, uNight: { value: maps[1] }, uClouds: { value: maps[2] }, uNear: { value: maps[3] }, uWide: { value: maps[4] }, uMoon: { value: maps[5] }, uMoonN: { value: maps[6] } }
+    const full = new THREE.BufferGeometry(); full.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+    const sky = new THREE.Mesh(full, new THREE.ShaderMaterial({ uniforms: u, vertexShader: S.skyVertex, fragmentShader: S.skyFragment, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }))
+    sky.frustumCulled = false; sky.renderOrder = 1
+    const sg = new THREE.BufferGeometry(), ball = stars.stars.flatMap(([ra, dec]) => { const a = (ra * Math.PI) / 180, b = (dec * Math.PI) / 180; return [Math.cos(b) * Math.cos(a) * 50, Math.cos(b) * Math.sin(a) * 50, Math.sin(b) * 50] })
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(ball, 3)); sg.setAttribute('mag', new THREE.Float32BufferAttribute(stars.stars.map((s) => s[2]), 1)); sg.setAttribute('tint', new THREE.Float32BufferAttribute(stars.stars.flatMap((s) => bvTint(s[3])), 3))
+    const dots = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: { uDpr: { value: gl.getPixelRatio() } }, vertexShader: S.starVertex, fragmentShader: S.starFragment, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })); dots.frustumCulled = false
+    const line = (pts, color, opacity) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p[0] * M, p[1] * M, p[2] * M))), new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false })); l.frustumCulled = false; l.renderOrder = 2; return l }
+    const way = [], times = []; for (let i = 0; i <= 700; i++) { const T = plan.marks.depart + (plan.marks.brake - plan.marks.depart) * (i / 700) ** 3; times.push(T); way.push(plan.shipAt(T).r) }
+    const paths = new THREE.Group(), ahead = line(way, '#8d8b87', 0.45), done = line(way, '#e5a84b', 1), orbit = line(Array.from({ length: 200 }, (_, i) => plan.moon(-3600 + (i / 199) * (plan.marks.land + 7200))), '#6d7a92', 0.4)
+    paths.add(ahead, done, orbit); far.add(dots, sky, paths)
+
+    const mats = makeMaterials(), ship = makeShip(mats), tanker = makeShip(mats, false), booster = makeBooster(mats), pad = makePad(mats)
+    const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25
+    const fill = new THREE.HemisphereLight('#9db8e0', '#5a4f42', 0.5), glow = new THREE.PointLight('#ffab60', 0, 0, 1.6), glow2 = glow.clone()
+    const cloud = puffs(0, plan), trail = puffs(1, plan), dust = puffs(2, plan); pad.add(cloud, trail)
+    const soilSide = new THREE.Group(); soilSide.add(dust)
+    near.add(ship, tanker, booster, pad, sun, sun.target, fill, glow, glow2, soilSide)
+    let soil = null
+    if (land) {
+      const { site } = plan, half = (site.km / 2) * 1000, sx = site.x / (site.km / 2), sz = site.z / (site.km / 2), y = land.at(sx, sz), p = land.geometry.attributes.position, near2 = (420 / half) ** 2
+      for (let i = 0; i < p.count; i++) if ((p.getX(i) - sx) ** 2 + (p.getZ(i) - sz) ** 2 < near2) p.setY(i, y)
+      soil = new THREE.Mesh(land.geometry, new THREE.ShaderMaterial({ vertexShader: S.soilVertex, fragmentShader: S.soilFragment, transparent: true,
+        uniforms: { uMap: { value: land.map }, uNormal: { value: land.normal }, uHeight: { value: land.height }, uSunL: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uShip: { value: new THREE.Vector3(0, y, 0) }, uGlow: { value: new THREE.Vector3() }, uTop: { value: land.top }, uM: { value: half }, uFade: { value: 1 }, uSpot: { value: new THREE.Vector2(sx, sz) } } }))
+      soil.scale.setScalar(half); soil.frustumCulled = false; soil.renderOrder = -1; soil.offset = new THREE.Vector3(sx * half, y * half, sz * half); near.add(soil)
+    }
+    // Simple surroundings for the polished steel to reflect
+    const pm = new THREE.PMREMGenerator(gl), envs = {}
+    const env = (id) => envs[id] ??= (() => {
+      const [top, rim, low, sharp] = { day: ['#3f6fae', '#cfe0ee', '#6f6a5e', 18], high: ['#05080f', '#86b4e6', '#3f5f86', 10], space: ['#0b0e14', '#2c3340', '#1b1f27', 6], moon: ['#010101', '#2a2927', '#6b6861', 14] }[id]
+      const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(top) }, b: { value: new THREE.Color(rim) }, c: { value: new THREE.Color(low) }, k: { value: sharp } },
+        vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: 'varying vec3 p; uniform vec3 a, b, c; uniform float k; void main() { float y = normalize(p).y; vec3 u = mix(b, a, 1. - exp(-max(y, 0.) * 4.)); vec3 d = mix(b * .8, c, 1. - exp(min(y, 0.) * k)); gl_FragColor = vec4(mix(d, u, smoothstep(-.02, .02, y)), 1.); }' })))
+      const keep = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; const t = pm.fromScene(s, 0.01).texture; gl.toneMapping = keep; return t
+    })()
+    return { far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
+      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
+  }, [plan, maps, land, stars])
+  useEffect(() => () => { k.free(); rumble(0) }, [k])
+
+  useEffect(() => {
+    const el = gl.domElement, pts = new Map(); let pinch = 0
+    const down = (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); pinch = 0; el.classList.add('dragging') }
+    const move = (e) => {
+      const p = pts.get(e.pointerId); if (!p) return
+      const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY])
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) launchZoom(pinch / d); pinch = d; return }
+      mission.yaw -= dx * 0.005; mission.pitch = clamp(mission.pitch + dy * 0.004, -1.4, 1.4)
+    }
+    const up = (e) => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) el.classList.remove('dragging') }
+    const wheel = (e) => { e.preventDefault(); launchZoom(Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 16 : 1), -120, 120) * (e.ctrlKey ? 0.01 : 0.0016))) }
+    const on = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]
+    on.forEach(([n, f]) => el.addEventListener(n, f)); el.addEventListener('wheel', wheel, { passive: false })
+    return () => { on.forEach(([n, f]) => el.removeEventListener(n, f)); el.removeEventListener('wheel', wheel) }
+  }, [gl])
+
+  const v = useMemo(() => ({ q: new THREE.Quaternion(), m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), clock: 0 }), [])
+  useFrame((_, raw) => {
+    advance(Math.min(raw, 0.1)); v.clock += raw
+    const T = mission.T, w = worldAt(plan, T), L = lens(plan, w, size.width / size.height), { u } = k, time = v.clock
+    const rel = (p) => mul(sub(p, L.pos), 1000)
+    const basis = (o, x, y, z) => o.quaternion.setFromRotationMatrix(v.m.makeBasis(set3(v.a, x), set3(v.b, y), set3(v.c, z)))
+    // Eye
+    let look = unit(sub(L.look, L.pos))
+    const fire = w.ship.fire, thick = Math.exp(-Math.max(len(w.base) - RE, 0) / 9)
+    if (L.shake && !reduced() && mission.playing) { const a = L.shake * fire * thick * 0.004; look = unit(add(look, [Math.sin(time * 61) * a, Math.sin(time * 53 + 1) * a, Math.sin(time * 71 + 2) * a])) }
+    const z = mul(look, -1), x = unit(cross(L.up, z)), y = cross(z, x), small = size.width < 820
+    basis(camera, x, y, z); camera.position.set(0, 0, 0); camera.fov = L.fov
+    const reach = len(rel(w.base)); camera.near = clamp(reach * 0.02, 0.3, 40); camera.far = Math.max(150000, reach * 2)
+    camera.setViewOffset(size.width, size.height, 0, size.height * (small ? 0.16 : 0.03), size.width, size.height); camera.aspect = size.width / size.height; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+    k.lensFar.quaternion.copy(camera.quaternion); k.lensFar.fov = L.fov; k.lensFar.aspect = camera.aspect; k.lensFar.view = camera.view; k.lensFar.updateProjectionMatrix(); k.lensFar.updateMatrixWorld()
+
+    // Bodies
+    const sun = plan.sun(T), eAx = plan.earthAxes(T), mAx = plan.moonAxes(T), fromMoon = sub(L.pos, w.moon), pad = plan.padAt(T), g = enu(unit(pad), eAx[1])
+    u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.setFromMatrix4(camera.matrixWorld); set3(u.uSun.value, sun)
+    set3(u.uEarthUp.value, unit(L.pos)); u.uEarthH.value = Math.max(len(L.pos) - RE, 0.001); set3(u.uMoonUp.value, unit(fromMoon)); u.uMoonH.value = Math.max(len(fromMoon) - (RM - 3.2), 0.001)
+    u.uEarthM.value.set(eAx[0][0], eAx[1][0], eAx[2][0], eAx[0][1], eAx[1][1], eAx[2][1], eAx[0][2], eAx[1][2], eAx[2][2])
+    u.uMoonM.value.set(mAx[0][0], mAx[1][0], mAx[2][0], mAx[0][1], mAx[1][1], mAx[2][1], mAx[0][2], mAx[1][2], mAx[2][2])
+    set3(u.uPadE.value, g.e); set3(u.uPadN.value, g.n); set3(u.uPadKm.value, sub(L.pos, pad)); u.uClear.value = 1 - 0.85 * smooth((u.uEarthH.value - 60) / 300)
+    k.dots.material.uniforms.uDpr.value = gl.getPixelRatio()
+    const map = L.shot === 'map'; k.paths.visible = map
+    if (map) {
+      set3(k.paths.position, L.pos, -M); let n = 0; while (n < k.times.length && k.times[n] <= T) n++
+      k.done.geometry.setDrawRange(0, n); k.done.visible = n > 1
+    }
+
+    // Vehicles
+    const stand = (o, base, axis) => { set3(o.position, rel(base)); const zz = unit(flat(plan.normal, axis)); basis(o, cross(axis, zz), axis, zz) }
+    stand(k.ship, w.base, w.ship.axis); k.ship.setLegs(w.legs)
+    const alt = w.onMoon ? 500 : len(w.base) - RE, mark = plan.marks
+    k.ship.plume.set(w.joined ? 0 : w.ship.fire ? Math.max(w.ship.fire, 0.25) : 0, clamp(w.ship.n / 6, 0.15, 1), alt, time)
+    k.booster.visible = !map && (w.joined || T < mark.catch + 300)
+    if (k.booster.visible) {
+      stand(k.booster, w.bBase, w.joined ? w.ship.axis : w.booster.axis); const s = w.joined ? w.ship : w.booster
+      k.booster.plume.set(s.fire && Math.max(s.fire, 0.3), s.n / 33, len(w.bBase) - RE, time)
+    }
+    const near = smooth((950 - Math.abs(T - mark.refuel)) / 520); k.tanker.visible = near > 0 && !map
+    if (k.tanker.visible) { const s = unit(flat(w.up, w.ship.axis)); stand(k.tanker, add(add(w.base, s, -(9.3 + (1 - near) * 420) * M), w.ship.axis, (1 - near) * -260 * M), w.ship.axis) }
+    k.ship.visible = !map
+
+    // Pad and smoke
+    const padFar = len(rel(pad)); k.pad.visible = padFar < 90000
+    if (k.pad.visible) {
+      set3(k.pad.position, rel(pad)); basis(k.pad, g.e, g.u, mul(g.n, -1))
+      const caught = T > mark.sep, close = caught ? smooth((T - mark.catch + 5) / 4.5) : 1 - smooth((T + 1) / 4)
+      k.pad.setArms(caught ? 104 : 112, 0.10 + (1 - close) * 0.75)
+      const light = clamp(dot(sun, g.u) * 1.6, 0.05, 1)
+      for (const o of [k.cloud, k.trail]) { const q = o.material.uniforms; q.uT.value = T; q.uLight.value.set(1, 0.97, 0.93).multiplyScalar(light); set3(q.uSunV.value, sun).transformDirection(camera.matrixWorldInverse) }
+      k.cloud.visible = T > -4 && T < 75; k.trail.visible = T > 2 && T < 190
+    }
+
+    // Landing site
+    const site = plan.siteAt(T), sFar = len(rel(site)), s = enu(unit(sub(site, w.moon)), mAx[1]), low = w.onMoon && sFar < 160000 && !map
+    k.soilSide.visible = low; if (k.soil) k.soil.visible = low
+    if (low) {
+      const inv = (d) => [dot(d, s.e), dot(d, s.u), -dot(d, s.n)], here = rel(site)
+      set3(k.soilSide.position, here); basis(k.soilSide, s.e, s.u, mul(s.n, -1))
+      const hot = w.ship.fire > 0 ? clamp(1 - len(sub(w.base, site)) / M / 130, 0, 1) : 0, d = k.dust.material.uniforms
+      k.dust.visible = hot > 0; d.uT.value = T - mark.final + 40; k.dust.geometry.attributes.born.array.forEach((_, i, a) => { if (i % 4 === 0) a[i] = hot }); k.dust.geometry.attributes.born.needsUpdate = true; set3(d.uSunV.value, sun).transformDirection(camera.matrixWorldInverse)
+      if (k.soil) {
+        const q = k.soil.material.uniforms, half = q.uM.value, e = inv(mul(here, -1)), b = inv(mul(sub(w.base, site), 1000))
+        k.soil.quaternion.copy(k.soilSide.quaternion); k.soil.position.copy(k.soil.offset).applyQuaternion(k.soil.quaternion).negate().add(k.soilSide.position)
+        set3(q.uSunL.value, inv(sun)); q.uEye.value.set(e[0] + k.soil.offset.x, e[1] + k.soil.offset.y, e[2] + k.soil.offset.z).divideScalar(half)
+        q.uShip.value.x = b[0]; q.uShip.value.z = b[2]; q.uShip.value.y = k.soil.offset.y / half + (b[1] - 4.2 * w.legs) / half
+        q.uGlow.value.set(0.9, 0.8, 0.7).multiplyScalar(w.ship.fire > 0 ? 0.35 : 0); q.uFade.value = 1 - smooth((sFar - 70000) / 70000)
+      }
+    }
+
+    // Light
+    const shadowed = (c, R) => { const d = sub(w.base, c), b = dot(d, sun); return b > 0 ? 1 : smooth((len(add(d, sun, -b)) - R + 25) / 50) }
+    const seen = shadowed([0, 0, 0], RE) * shadowed(w.moon, RM - 4), focus = w.joined || partAt(mission.s).phase !== 'return' ? w.base : w.bBase
+    const low2 = smooth(1 - alt / 60), range = k.pad.visible && alt < 1.5 ? 190 : 95, c = k.sun.shadow.camera
+    set3(k.sun.target.position, rel(focus)); set3(k.sun.position, add(rel(focus), sun, 600)); k.sun.intensity = 3.3 * seen; k.sun.color.setRGB(1, 0.97 - 0.05 * low2, 0.93 - 0.13 * low2)
+    if (c.right !== range) { Object.assign(c, { left: -range, right: range, top: range, bottom: -range, near: 100, far: 1100 }); c.updateProjectionMatrix() }
+    set3(k.fill.position, w.up); const lit = clamp(dot(w.up, sun) * 1.5 + 0.2, 0, 1)
+    const nearMoon = w.onMoon ? Math.exp(-(len(sub(w.base, w.moon)) - RM) / 600) : 0, nearEarth = w.onMoon ? 0 : Math.exp(-(len(w.base) - RE) / 3000)
+    k.fill.color.set('#9db8e0').multiplyScalar(low2); k.fill.groundColor.set(w.onMoon ? '#8c8981' : '#7f9cc4'); k.fill.intensity = 0.22 + lit * (0.9 * nearEarth + 0.5 * nearMoon)
+    const kind = w.onMoon ? (nearMoon > 0.4 ? 'moon' : 'space') : alt < 22 ? 'day' : alt < 3000 ? 'high' : 'space'
+    k.near.environment = k.env(kind); k.near.environmentIntensity = kind === 'space' ? 2.5 : 0.25 + 0.75 * lit; k.near.environmentRotation.setFromQuaternion(v.q.setFromUnitVectors(v.a.set(0, 1, 0), set3(v.b, w.up)))
+    const flame = (o, base, axis, f, joined) => { set3(o.position, rel(add(base, axis, -14 * M))); o.intensity = f * (joined ? 26000 : 5000) * (0.9 + 0.1 * Math.sin(time * 47)) }
+    flame(k.glow, w.joined ? w.bBase : w.base, w.ship.axis, w.ship.fire * (alt > 60 ? 0.06 : 1), w.joined); if (w.booster) flame(k.glow2, w.bBase, w.booster.axis, w.booster.fire, false); else k.glow2.intensity = 0
+    rumble(mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' ? 0.7 : 0.15 + 0.85 * thick) + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
+
+    // Names on the map
+    for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base]]) {
+      const n = labels.current[id]; if (!n) continue
+      set3(v.a, rel(p)).project(camera); const ok = map && v.a.z < 1 && Math.abs(v.a.x) < 1.1
+      n.style.visibility = ok ? 'visible' : 'hidden'; if (ok) n.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`
+    }
+
+    gl.autoClear = false; gl.clear(); gl.shadowMap.autoUpdate = !map
+    gl.render(k.far, k.lensFar)
+    if (!map) { gl.clearDepth(); gl.render(k.near, camera) }
+  }, 1)
+  return null
+}
+
+export const launchZoom = (f) => { mission.zoom = clamp(mission.zoom * f, 0.3, 4) }
+export const launchReset = () => Object.assign(mission, { yaw: 0, pitch: 0, zoom: 1 })
+export const launchToggle = () => { if (!mission.plan) return; if (!mission.playing && mission.s >= mission.total - 0.01) jump(0); mission.playing = !mission.playing }
+export const launchGo = (s) => { jump(s); launchReset() }
+
+export function LaunchStage({ onReady, onFail }) {
+  const [data, setData] = useState(null), labels = useRef({})
+  useEffect(() => {
+    let dead = false, land = null, maps = []
+    const start = async () => {
+      await new Promise((r) => setTimeout(r, 30)) // let the page draw first
+      prepare()
+      const [textures, ground, stars] = await Promise.all([
+        Promise.all([['earth_day'], ['earth_night'], ['earth_clouds'], ['cape_near'], ['cape_wide'], ['moon_4k'], ['moon_normal', { data: true }]].map((a) => loadTexture(...a))),
+        loadGround(places.find((p) => p.id === mission.plan.site.id), true).catch(() => null), loadStars().catch(() => ({ stars: [] })),
+      ])
+      land = ground; maps = textures.map((t) => { const c = t.clone(); c.needsUpdate = true; return c })
+      if (dead) { land?.dispose(); return }
+      setData({ plan: mission.plan, maps, land, stars }); onReady(true)
+    }
+    start().catch((e) => { console.error(e); if (!dead) onFail() })
+    return () => { dead = true; mission.playing = false; onReady(false); rumble(0); maps.forEach((t) => t.dispose()); land?.dispose() }
+  }, [])
+  return (
+    <>
+      <div className="stage" role="img" aria-label="Flight to the Moon">
+        {data && <Canvas dpr={[1, 1.75]} camera={{ fov: 42 }} gl={{ antialias: true, powerPreference: 'high-performance' }}><Flight {...data} labels={labels} /></Canvas>}
+      </div>
+      <div className="marks skymarks" aria-hidden="true">{[['earth', 'Earth'], ['moon', 'Moon'], ['ship', 'Ship']].map(([id, name]) => <div key={id} ref={(n) => { labels.current[id] = n }} className={id === 'ship' ? 'way on' : 'way'}><span>{name}</span></div>)}</div>
+    </>
+  )
+}
+
+const num = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+const distance = (km) => (km < 1 ? `${num.format(Math.max(0, km * 1000))} m` : km < 100 ? `${km.toFixed(1)} km` : `${num.format(km)} km`)
+const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+export function LaunchUI({ ready, failed, refresh }) {
+  const { plan, T } = mission
+  if (failed || !ready || !plan) return <section className="title" aria-live="polite"><h2>Flight to the Moon</h2><p>{failed ? 'The flight could not be prepared. Reload to try again.' : 'Working out the route'}</p></section>
+  const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined, idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
+  const v = back ? w.booster : w.ship, nearMoon = w.onMoon, ground = nearMoon ? plan.siteAt(T) : null
+  const speed = len(nearMoon ? (T > m.descent ? sub(v.v, mul(sub(plan.siteAt(T + 1), plan.siteAt(T - 1)), 0.5)) : sub(v.v, plan.moonV(T))) : T < m.orbit ? sub(v.v, cross(plan.spin, v.r)) : v.v) * 3600
+  const alt = nearMoon ? len(sub(v.r, w.moon)) - len(sub(ground, w.moon)) : len(v.r) - RE
+  const tank = back || w.joined ? ROCKET.booster.prop : ROCKET.ship.prop, r = rate(), atS = (mission.s / mission.total) * 100
+  const act = (f) => () => { f(); refresh() }
+  const noGround = T > m.catch + 60 && T < m.final - 60
+  return (
+    <>
+      <nav className="bodies phases" aria-label="Parts of the flight">
+        {PHASES.map((p) => <button key={p.id} aria-current={p.id === part.phase || undefined} onClick={act(() => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true })}>{p.name}</button>)}
+      </nav>
+      <section className="title" aria-live="polite"><h2>{idle ? 'Flight to the Moon' : part.title}</h2><p>{idle ? 'Cape Canaveral, ready to launch' : part.text}</p></section>
+      <aside className="panel" aria-label="Flight">
+        <div className="heading"><h3>{clock(T)}</h3><p>{mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${when.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>
+        <dl>
+          <div><dt>{back ? 'Booster speed' : 'Speed'}</dt><dd>{num.format(speed)} km/h</dd></div>
+          <div><dt>{nearMoon ? 'Above site' : 'Altitude'}</dt><dd>{distance(Math.max(0, alt))}</dd></div>
+          <div><dt>Engines</dt><dd>{v.fire ? `${v.n} of ${back || w.joined ? 33 : 6}` : 'Off'}</dd></div>
+          <div><dt>Propellant</dt><dd>{Math.round((v.p / tank) * 100)}%</dd></div>
+        </dl>
+        <ul className="spots views">{VIEWS.map(([id, name]) => <li key={id}><button disabled={id === 'ground' && noGround} aria-pressed={mission.view === id} onClick={act(() => { mission.view = id; launchReset() })}><span>{name}</span></button></li>)}</ul>
+        <div className="actions">
+          <button className="cta" onClick={act(launchToggle)}>{idle ? 'Launch' : over ? 'Fly again' : mission.playing ? 'Pause' : 'Continue'}</button>
+          <button className="quiet" aria-pressed={mission.real} onClick={act(() => { mission.real = !mission.real })}>{mission.real ? 'Back to short version' : 'Watch in real time'}</button>
+        </div>
+        <p className="credit">A simulation, not a SpaceX product. Launch area: <a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless</a> by EOX, with modified Copernicus Sentinel data 2016</p>
+      </aside>
+      <div className="controls">
+        <div className="set">
+          <button className="box" aria-label="Reset view" title="Reset view" onClick={act(launchReset)}>{ICONS.planet}</button><span className="gap" />
+          <button className="box" aria-label="Zoom out" title="Zoom out" onClick={() => launchZoom(1.25)}>{ICONS.minus}</button>
+          <button className="box" aria-label="Zoom in" title="Zoom in" onClick={() => launchZoom(0.8)}>{ICONS.plus}</button><span className="rule" />
+          <button className="box" aria-label={mission.playing ? 'Pause' : 'Play'} title={mission.playing ? 'Pause' : 'Play'} onClick={act(launchToggle)}>{mission.playing ? ICONS.pause : ICONS.play}</button>
+        </div>
+        <div className="time">
+          <button aria-label="Previous part" onClick={act(() => { const i = mission.parts.indexOf(part); launchGo(mission.parts[mission.s - part.s > 2 ? i : Math.max(0, i - 1)].s) })}>{ICONS.prev}</button>
+          <div className="track">
+            <span className="when" style={{ left: `${atS}%` }}>{idle ? 'Ready' : part.title}</span>
+            <div className="ticks" />{PHASES.map((p) => <i key={p.id} className="tick" style={{ left: `${(mission.parts.find((x) => x.phase === p.id).s / mission.total) * 100}%` }} />)}
+            <b style={{ left: `${atS}%` }} />
+            <input type="range" aria-label="Flight" aria-valuetext={`${part.title}, ${clock(T)}`} min={0} max={1000} value={Math.round(atS * 10)} onChange={(e) => { jump((e.target.value / 1000) * mission.total); refresh() }} />
+            <time>{when.format(plan.t0 + T * 1000)}</time>
+          </div>
+          <button aria-label="Next part" onClick={act(() => { const i = mission.parts.indexOf(part); launchGo(mission.parts[Math.min(mission.parts.length - 1, i + 1)].s) })}>{ICONS.next}</button>
+        </div>
+      </div>
+    </>
+  )
+}

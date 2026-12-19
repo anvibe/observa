@@ -66,11 +66,11 @@ export function makeCabin() {
   const sky = new THREE.HemisphereLight('#b8cfee', '#4a4640', 0.3); room.add(lamp, glow); scene.add(sun, sun.target, sky)
   const eye = new THREE.PerspectiveCamera(62, 1, 0.04, 30), seat = new THREE.Vector3(0, 0, 0.5)
 
-  const want = new THREE.Vector3(), wave = new THREE.Vector3(); let drawn = -1
+  const hot = new THREE.Color('#ff8a45'), want = new THREE.Vector3(), wave = new THREE.Vector3(); let drawn = -1
   return {
     scene, eye, room,
     // pull: what the crew feels, in cabin axes, in Earth gravities
-    update({ dt, time, pull, sunDir, sunlight, daylight, still }) {
+    update({ dt, time, pull, sunDir, sunlight, daylight, still, heat = 0 }) {
       eye.position.copy(seat).applyQuaternion(room.quaternion)
       for (const q of screens) q.o.visible = eye.aspect >= 0.8 // on a phone the page text sits here
       const force = pull.length()
@@ -80,7 +80,7 @@ export function makeCabin() {
       at.lerp(want, 1 - Math.exp(-dt * (force > 0.04 ? 4 : 0.7))); toy.position.copy(at); toy.rotation.set(force > 0.04 ? 0 : time * 0.13, time * 0.2, force > 0.04 ? 0 : time * 0.09)
       const p = string.geometry.attributes.position, slack = Math.max(0, 0.3 - at.distanceTo(knot)); for (let i = 0; i < 12; i++) { const f = i / 11, b = Math.sin(f * Math.PI) * slack * 0.7; p.setXYZ(i, knot.x + (at.x - knot.x) * f + b, knot.y + (at.y - knot.y) * f + b * 0.4, knot.z + (at.z - knot.z) * f) } p.needsUpdate = true
       heads.forEach((h, i) => { h.rotation.y = still ? 0 : Math.sin(time * 0.23 + i * 2.4) * 0.3; h.rotation.x = still ? 0 : Math.sin(time * 0.31 + i) * 0.1 })
-      sun.position.copy(sunDir).multiplyScalar(8); sun.intensity = 3.6 * sunlight; sky.intensity = 0.5 + daylight * 1.1
+      sun.position.copy(sunDir).multiplyScalar(8); sun.intensity = 3.6 * sunlight; sky.intensity = 0.5 + daylight * 1.1 + heat * (1.6 + 0.25 * Math.sin(time * 23)); sky.color.set('#b8cfee').lerp(hot, Math.min(1, heat * 1.4))
     },
     draw(stamp, info) {
       if (stamp === drawn) return; drawn = stamp
@@ -93,10 +93,10 @@ export function makeCabin() {
           for (let k = 0; k < n; k++) { const r = n > 6 ? (k < 3 ? 14 : k < 13 ? 48 : 84) : k < 3 ? 24 : 70, m = n > 6 ? (k < 3 ? 3 : k < 13 ? 10 : 20) : 3, a = (k / m) * 6.283 + (n > 6 ? 0 : k < 3 ? 0.5 : 0), on = k < info.on; x.beginPath(); x.arc(256 + Math.cos(a) * r, 168 + Math.sin(a) * r, n > 6 ? 10 : 19, 0, 7); x.fillStyle = on ? '#e5a84b' : '#1b2430'; x.fill() }
           x.fillStyle = '#1b2430'; x.fillRect(36, 286, 440, 8); x.fillStyle = '#9db8e0'; x.fillRect(36, 286, 440 * info.fuel, 8); text('Propellant', 36, 276, 18, '#8d9bb0')
         } else {
-          text('Earth', 36, 296, 20, '#8d9bb0'); text('Moon', 476, 296, 20, '#8d9bb0', 'right'); text(info.part, 36, 52, 24)
+          text('Earth', 36, 296, 20, '#8d9bb0'); text(info.goal, 476, 296, 20, '#8d9bb0', 'right'); text(info.part, 36, 52, 24)
           x.strokeStyle = '#3a4656'; x.lineWidth = 3; x.beginPath(); x.moveTo(70, 220); x.bezierCurveTo(160, 290, 320, 90, 440, 150); x.stroke()
           const f = info.way, g = 1 - f, px = g * g * g * 70 + 3 * g * g * f * 160 + 3 * g * f * f * 320 + f * f * f * 440, py = g * g * g * 220 + 3 * g * g * f * 290 + 3 * g * f * f * 90 + f * f * f * 150
-          for (const [cx, cy, r, c] of [[70, 220, 24, '#4c79b8'], [440, 150, 13, '#a9a7a2'], [px, py, 8, '#e5a84b']]) { x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = c; x.fill() }
+          for (const [cx, cy, r, c] of [[70, 220, 24, '#4c79b8'], [440, 150, 13, info.goal === 'Mars' ? '#c8693a' : '#a9a7a2'], [px, py, 8, '#e5a84b']]) { x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = c; x.fill() }
         }
         t.needsUpdate = true
       })

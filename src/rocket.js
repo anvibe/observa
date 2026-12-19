@@ -1,7 +1,7 @@
 // Models, built from simple shapes. Units are metres, +Y is the nose.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { plumeVertex, plumeFragment } from './space.js'
+import { plumeVertex, plumeFragment, heatVertex, heatFragment } from './space.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const cyl = (r1, r2, h, y = 0, seg = 64, open = false) => new THREE.CylinderGeometry(r1, r2, h, seg, 1, open).translate(0, y + h / 2, 0)
@@ -26,6 +26,7 @@ const MAT = () => ({
   steel: new THREE.MeshStandardMaterial({ color: '#d4d7da', metalness: 0.94, roughness: 0.34, map: skin(39, 78, 14) }),
   white: new THREE.MeshStandardMaterial({ color: '#f2f2ef', metalness: 0.15, roughness: 0.55, map: skin(27, 90, 5) }),
   dark: new THREE.MeshStandardMaterial({ color: '#23252a', metalness: 0.6, roughness: 0.5 }),
+  tile: new THREE.MeshStandardMaterial({ color: '#17181b', metalness: 0.1, roughness: 0.82, side: THREE.DoubleSide }),
   solar: new THREE.MeshStandardMaterial({ color: '#0d1426', metalness: 0.7, roughness: 0.25 }),
   grey: new THREE.MeshStandardMaterial({ color: '#8b9096', metalness: 0.5, roughness: 0.55 }),
   bell: new THREE.MeshStandardMaterial({ color: '#5b5653', metalness: 0.9, roughness: 0.4, side: THREE.DoubleSide }),
@@ -57,22 +58,27 @@ export class Plume extends THREE.Group {
   }
 }
 
-export function makeShip(m, lunar = true) {
-  const g = new THREE.Group(), nose = []
+export function makeShip(m, kind = 'moon') { // moon, mars or tanker
+  const g = new THREE.Group(), nose = [], lands = kind !== 'tanker'
   for (let i = 0; i <= 30; i++) { const t = i / 30; nose.push(new THREE.Vector2(4.5 * Math.sqrt(Math.max(0, 1 - t ** 1.9)), 34 + t * 18)) }
   g.add(join([cyl(4.5, 4.5, 12, 2)], m.steel), join([cyl(4.5, 4.5, 20, 14, 64, true), new THREE.LatheGeometry(nose, 64)], m.white))
   g.add(join([cyl(4.53, 4.53, 0.5, 2, 64, true), cyl(4.54, 4.54, 0.35, 14, 64, true), cyl(4.53, 4.53, 0.25, 34, 64, true)], m.dark))
   // Solar band, windows and the door the crew lift comes out of
   const panel = new THREE.CylinderGeometry(4.57, 4.57, 4.6, 5, 1, true, 0, 0.42).translate(0, 30.2, 0)
   g.add(join(Array.from({ length: 12 }, (_, i) => panel.clone().rotateY((i / 12) * Math.PI * 2)), m.solar))
-  if (lunar) g.add(join([box(0.2, 3.4, 2.6, 4.48, 24.5, 0).rotateY(2.4), ...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => box(0.16, 0.9, 0.62, 3.83, 0, 0).rotateZ(0.16).rotateY(a).translate(0, 41.2, 0))], m.dark))
+  if (kind === 'mars') { // black tiles on the side that meets the air (+X), and four flaps to steer with
+    const shell = nose.map((p) => new THREE.Vector2(p.x + 0.09, p.y + 0.05)), flap = (pts, t) => { const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))); return new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2).rotateY(-Math.PI / 2) }
+    const aft = [[4.1, 3], [8.6, 3.4], [8.6, 8.5], [4.1, 15]], fore = [[3.2, 38.5], [6.6, 38.8], [6.4, 42], [2.6, 46.5]], both = (p, t) => [flap(p, t), flap(p.map(([z, y]) => [-z, y]).reverse(), t)]
+    g.add(join([new THREE.CylinderGeometry(4.6, 4.6, 32, 48, 1, true, 0, Math.PI).translate(0, 18, 0), new THREE.LatheGeometry(shell, 48, 0, Math.PI), ...both(aft, 0.5).map((q) => q.translate(0.12, 0, 0)), ...both(fore, 0.4).map((q) => q.translate(0.12, 0, 0))], m.tile), join([...both(aft, 0.44), ...both(fore, 0.34)].map((q) => q.translate(-0.16, 0, 0)), m.steel))
+  }
+  if (lands) g.add(join([box(0.2, 3.4, 2.6, 4.48, 24.5, 0).rotateY(2.4), ...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => box(0.16, 0.9, 0.62, 3.83, 0, 0).rotateZ(0.16).rotateY(a + (kind === 'mars' ? Math.PI : 0)).translate(0, 41.2, 0))], m.dark))
   const eng = bells([[3, 1.15, 0.8], [3, 2.9, 1.25, 0.5]], 1.5, m.bell); eng.position.y = 2.6; g.add(join([cyl(4.1, 4.1, 0.2, 2.3)], m.dark), eng)
   // Legs fold against the skirt and swing out
   g.legs = []
   for (let i = 0; i < 4; i++) {
     const hold = new THREE.Group(), leg = new THREE.Group(); hold.rotation.y = -(i / 4) * Math.PI * 2 - Math.PI / 4
     leg.position.set(4.4, 9, 0); leg.add(join([beam(V(0, 0, 0), V(0, -9.2, 0), 0.55), cyl(1.15, 1.25, 0.35, -9.6, 20)], m.grey))
-    const strut = join([beam(V(0, 0, 0), V(0, -1, 0), 0.3)], m.dark); hold.add(leg, strut); hold.leg = leg; hold.strut = strut; g.legs.push(hold); if (lunar) g.add(hold)
+    const strut = join([beam(V(0, 0, 0), V(0, -1, 0), 0.3)], m.dark); hold.add(leg, strut); hold.leg = leg; hold.strut = strut; g.legs.push(hold); if (lands) g.add(hold)
   }
   g.setLegs = (k) => g.legs.forEach(({ leg, strut }) => {
     leg.rotation.z = k * 0.42; leg.scale.y = 0.72 + k * 0.62
@@ -126,3 +132,11 @@ function concrete() {
   x.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
 export { MAT as makeMaterials }
+
+// The glow of entry, and the trail it leaves
+export function makeHeat() {
+  const g = new THREE.Group(), line = [[0.01, -1.5], [4.6, -1], [5.5, 2], [5.6, 34]]; for (let i = 1; i <= 24; i++) { const t = i / 24; line.push([5.6 * Math.sqrt(Math.max(0, 1 - t ** 1.9)), 34 + t * 19.5]) }
+  const hull = new THREE.Mesh(new THREE.LatheGeometry(line.map(([x, y]) => new THREE.Vector2(x, y)), 48), new THREE.ShaderMaterial({ vertexShader: heatVertex, fragmentShader: heatFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uWind: { value: V(1, 0, 0) }, uTurn: { value: new THREE.Matrix3() }, uHeat: { value: 0 }, uTime: { value: 0 } } }))
+  hull.frustumCulled = false; hull.renderOrder = 4; g.add(hull); g.hull = hull; g.wake = new Plume(9); return g
+}

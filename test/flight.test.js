@@ -32,3 +32,25 @@ for (const day of ['2026-12-19', '2027-03-01', '2027-06-20', '2027-09-14', '2028
   }
   assert.ok(dot(unit(sub(f.siteAt(m.land), f.moon(m.land))), f.sun(m.land)) > 0.1, 'daylight at landing')
 })
+
+for (const day of ['2026-12-19', '2029-04-17', '2031-08-15', '2033-06-25']) test(`a flight from ${day} reaches Mars`, () => {
+  const now = Date.parse(day + 'T20:00Z'), w = findWindow(now, 'mars')
+  assert.ok(w && w.ms > now && w.ms < now + 800 * 864e5, 'has a window within 26 months')
+  const f = planFlight(w), m = f.marks, R = f.dest.R, high = (T) => len(sub(f.shipAt(T).r, f.moon(T))) - R
+  const order = ['maxq', 'sep', 'boostback', 'landburn', 'catch', 'orbit', 'refuel', 'depart', 'departed', 'fix', 'touch', 'brake', 'hot', 'descent', 'final', 'land']
+  order.reduce((a, b) => { assert.ok(m[a] < m[b], `${a} before ${b}`); return b })
+  const days = (m.land - m.departed) / 86400
+  assert.ok(days > 110 && days < 330, 'a believable trip')
+  assert.ok(m.trim < 25 && m.late < 5, 'only small corrections')
+  assert.ok(Math.abs(high(m.brake) - 130) < 0.1, 'meets the top of the air')
+  let g = 0, fire = 0
+  for (const s of f.ship) if (s.T > m.brake) { g = Math.max(g, s.push ? len(s.push) * 1000 / 9.81 : 0); fire = Math.max(fire, s.fire) }
+  assert.ok(g < 6, `bearable for a crew, ${g.toFixed(1)} g`)
+  assert.ok(fire < 1, 'within engine power')
+  const up = unit(sub(f.siteAt(m.land), f.moon(m.land))), above = (T) => dot(sub(f.shipAt(T).r, f.siteAt(T)), up)
+  for (let T = m.final - 20; T < m.land; T += 1) assert.ok(above(T) > -0.0005, 'above ground')
+  assert.ok(len(sub(f.shipAt(m.land - 0.1).r, f.siteAt(m.land - 0.1))) < 0.002, 'lands on the spot')
+  assert.ok((above(m.land - 1.5) - above(m.land - 0.5)) * 1000 < 1.6, 'touches down under 1.6 m/s')
+  assert.ok(f.shipAt(m.land + 1).p > 60, 'fuel left')
+  assert.ok(dot(up, f.sun(m.land)) > 0.17, 'daylight at landing')
+})

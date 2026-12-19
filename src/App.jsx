@@ -10,7 +10,7 @@ import GroundStage, { ground, groundZoom, groundReset, exaggeration } from './Gr
 import { useTonight, TonightStage, TonightUI } from './Tonight.jsx'
 import { TARGETS } from './night.js'
 import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo } from './Launch.jsx'
-import { mission, PHASES } from './mission.js'
+import { mission } from './mission.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
 
 const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -150,7 +150,7 @@ export default function App() {
         else if (e.key === '+' || e.key === '=') launchZoom(0.8)
         else if (e.key === '-') launchZoom(1.25)
         else if (e.key === 'f') cinema ? leaveCinema() : enterCinema()
-        else if (mission.plan && PHASES[e.key - 1]) launchGo(mission.parts.find((x) => x.phase === PHASES[e.key - 1].id).s)
+        else if (mission.plan && mission.phases[e.key - 1]) launchGo(mission.parts.find((x) => x.phase === mission.phases[e.key - 1].id).s)
       }
       else if (tab === 'live') {
         if (e.key === ' ' && !onControl) { e.preventDefault(); live.toggle() }
@@ -182,7 +182,7 @@ export default function App() {
       {onGround && <GroundStage place={place} onReady={setLanded} onFail={(id) => { setError(id); setSpot(null) }} />}
       {tab === 'live' && <LiveStage live={live} />}
       {tab === 'tonight' && <TonightStage tonight={tonight} />}
-      {tab === 'launch' && <LaunchStage onReady={(ok) => setFlight(ok ? 'ready' : 'wait')} onFail={() => setFlight('failed')} />}
+      {tab === 'launch' && <LaunchStage key={mission.to} onReady={(ok) => setFlight(ok ? 'ready' : 'wait')} onFail={() => setFlight('failed')} />}
 
       <div className="marks" aria-hidden="true" hidden={tab !== 'observe' || onGround}>
         {body.landmarks.map(({ name }, i) => (

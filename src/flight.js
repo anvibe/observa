@@ -1,10 +1,11 @@
-// A flight from Cape Canaveral to the Moon, worked out from gravity, thrust and drag.
+// A flight from Cape Canaveral to the Moon or Mars, worked out from gravity, thrust and drag.
 // Units: km, seconds, tonnes. Axes: Earth-centred, J2000 equator. T is seconds after liftoff.
 import * as A from 'astronomy-engine'
 import { latLonToLocal } from './astro.js'
+import { MARS, findMarsWindow, orbitOf, reachMars, toAir, glide, marsAir, BELLY } from './mars.js'
 
 export const RE = 6371, RM = 1737.4
-const MU_E = 398600.4418, MU_M = 4902.8, G0 = 9.80665e-3, DEG = Math.PI / 180, DAY = 86400
+const MU_E = 398600.4418, MU_S = 1.32712440018e11, G0 = 9.80665e-3, DEG = Math.PI / 180, DAY = 86400
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 export const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s]
@@ -27,6 +28,7 @@ export const ROCKET = {
   booster: { dry: 275, prop: 3400, reserve: 390, thrust: 74, isp: 335, engines: 33, length: 71 },
   ship: { dry: 120, prop: 1500, payload: 50, thrust: 13.8, isp: 362, engines: 6, length: 52 },
 }
+export const MOON = { id: 'moon', name: 'the Moon', body: A.Body.Moon, R: RM, mu: 4902.8, sites: SITES }
 const ORBIT = 200, LUNAR = 100
 
 // Body axes as columns: longitude 0, north, 90° west
@@ -38,15 +40,17 @@ export function axesOf(body, ms) {
 }
 export const turn = (m, v) => add(add(mul(m[0], v[0]), m[1], v[1]), m[2], v[2])
 const geoMoon = (ms) => { const v = A.GeoMoon(new Date(ms)); return mul([v.x, v.y, v.z], A.KM_PER_AU) }
-const sunDir = (ms) => { const v = A.GeoVector(A.Body.Sun, new Date(ms), true); return unit([v.x, v.y, v.z]) }
+export const sunDir = (ms) => { const v = A.GeoVector(A.Body.Sun, new Date(ms), true); return unit([v.x, v.y, v.z]) }
 export const enu = (up, north) => { const e = unit(cross(north, up)); return { e, n: cross(up, e), u: up } }
-const sitePoint = (s) => { // exact place of the landing spot on the sphere
-  const lat = s.lat - (s.z / RM) / DEG, lon = s.lon + (s.x / RM / Math.cos(s.lat * DEG)) / DEG
+export const padUp = (ms) => turn(axesOf(A.Body.Earth, ms), latLonToLocal(PAD.lat, PAD.lon))
+export const placeOn = (s, R) => { // exact place of the landing spot on the sphere
+  const lat = s.lat - (s.z / R) / DEG, lon = s.lon + (s.x / R / Math.cos(s.lat * DEG)) / DEG
   return latLonToLocal(lat, lon)
 }
 
 // First launch time that gives daylight at both ends and an eastward path that meets the Moon
-export function findWindow(now, days = 45) {
+export function findWindow(now, to = 'moon', days = 45) {
+  if (to === 'mars') return findMarsWindow(now)
   const TRIP = 3.25 * DAY * 1000, step = 12 * 60e3
   let spare = null
   for (let ms = Math.ceil(now / step) * step + 3600e3; ms < now + days * DAY * 1000; ms += step) {
@@ -58,8 +62,8 @@ export function findWindow(now, days = 45) {
     if (az < 66 || az > 108) continue
     const ma = axesOf(A.Body.Moon, ms + TRIP), sun = sunDir(ms + TRIP), later = sunDir(ms + TRIP + DAY * 1000), mb = axesOf(A.Body.Moon, ms + TRIP + DAY * 1000)
     for (const site of SITES) {
-      const el = Math.asin(dot(turn(ma, sitePoint(site)), sun)) / DEG
-      if (dot(turn(mb, sitePoint(site)), later) < Math.sin(el * DEG)) continue // the Sun must be climbing there
+      const el = Math.asin(dot(turn(ma, placeOn(site, RM)), sun)) / DEG
+      if (dot(turn(mb, placeOn(site, RM)), later) < Math.sin(el * DEG)) continue // the Sun must be climbing there
       if (el > 9 && el < 48) return { ms, site, az, sun: el }
       if (el > 5 && !spare) spare = { ms, site, az, sun: el }
     }
@@ -68,26 +72,33 @@ export function findWindow(now, days = 45) {
 }
 
 export function planFlight(win) {
-  const t0 = win.ms, site = win.site
+  const t0 = win.ms, mars = win.to === 'mars', dest = mars ? MARS : MOON, { mu: MU_M, R: RD } = dest; let site = win.site
+  // "moon" below is the body we fly to, seen from the Earth's centre
+  const earthWay = mars && orbitOf(A.Body.Earth, t0, win.trip / DAY + 4), marsWay = mars && orbitOf(A.Body.Mars, t0, win.trip / DAY + 4)
+  const sunAt = (T) => mul(earthWay(T), -1)
   // The Moon's path, sampled and joined smoothly
   const MS = 900, count = Math.ceil((6 * DAY) / MS) + 3, moonAt = []
-  for (let i = 0; i < count; i++) moonAt.push(geoMoon(t0 + (i - 1) * MS * 1000))
-  const moon = (T) => {
+  if (!mars) for (let i = 0; i < count; i++) moonAt.push(geoMoon(t0 + (i - 1) * MS * 1000))
+  const moon = mars ? (T) => sub(marsWay(T), earthWay(T)) : (T) => {
     const x = T / MS + 1, i = clamp(Math.floor(x), 1, count - 3), f = x - i, [a, b, c, d] = [moonAt[i - 1], moonAt[i], moonAt[i + 1], moonAt[i + 2]]
     return [0, 1, 2].map((k) => b[k] + 0.5 * f * (c[k] - a[k] + f * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + f * (3 * (b[k] - c[k]) + d[k] - a[k]))))
   }
   const moonV = (T) => mul(sub(moon(T + 30), moon(T - 30)), 1 / 60)
-  const earthAxes = (T) => axesOf(A.Body.Earth, t0 + T * 1000), moonAxes = (T) => axesOf(A.Body.Moon, t0 + T * 1000)
+  const earthAxes = (T) => axesOf(A.Body.Earth, t0 + T * 1000), moonAxes = (T) => axesOf(dest.body, t0 + T * 1000)
   const padLocal = latLonToLocal(PAD.lat, PAD.lon), ax0 = earthAxes(0), north = ax0[1]
   const SPIN = 7.292115e-5, spin = mul(north, SPIN)
   const padAt = (T, h = 0) => { // turn the pad with the Earth
     const p = turn(ax0, padLocal), a = SPIN * T, side = cross(north, p), along = dot(north, p)
     return mul(add(add(mul(p, Math.cos(a)), side, Math.sin(a)), north, along * (1 - Math.cos(a))), RE + h)
   }
+  let weight = 1 // 0 leaves out the pull of the body we fly to
   const pull = (r, T) => {
     const d = len(r), g = mul(r, -MU_E / d ** 3), m = moon(T), q = sub(m, r), dq = len(q), dm = len(m)
-    return add(add(g, q, MU_M / dq ** 3), m, -MU_M / dm ** 3)
+    let a = add(add(g, q, (weight * MU_M) / dq ** 3), m, (-weight * MU_M) / dm ** 3)
+    if (mars) { const S = sunAt(T), w = sub(S, r); a = add(add(a, w, MU_S / len(w) ** 3), S, -MU_S / len(S) ** 3) }
+    return a
   }
+  const free = (f) => { weight = 0; try { return f() } finally { weight = 1 } }
   const step = (s, dt, push) => { // Runge–Kutta; push is a steady acceleration
     const f = (r, v, T) => { const a = pull(r, T); return push ? add(a, push) : a }
     const { r, v, T } = s, a1 = f(r, v, T), v2 = add(v, a1, dt / 2), a2 = f(add(r, v, dt / 2), v2, T + dt / 2)
@@ -96,7 +107,7 @@ export function planFlight(win) {
       r: [0, 1, 2].map((i) => r[i] + (dt / 6) * (v[i] + 2 * v2[i] + 2 * v3[i] + v4[i])),
       v: [0, 1, 2].map((i) => v[i] + (dt / 6) * (a1[i] + 2 * a2[i] + 2 * a3[i] + a4[i])) }
   }
-  const stride = (s) => clamp(0.011 * Math.min(Math.sqrt(len(s.r) ** 3 / MU_E), Math.sqrt(len(sub(s.r, moon(s.T))) ** 3 / MU_M)), 1, 900)
+  const stride = (s) => clamp(0.011 * Math.min(Math.sqrt(len(s.r) ** 3 / MU_E), Math.sqrt(len(sub(s.r, moon(s.T))) ** 3 / MU_M)), 1, mars ? 21600 : 900)
   const coast = (s, until, log) => {
     for (let i = 0; i < 40000; i++) {
       if (log) log(s)
@@ -217,19 +228,25 @@ export function planFlight(win) {
     throw new Error('burn')
   }
 
-  let TRIP = 3.25 * DAY, plan
+  let TRIP = 3.25 * DAY, plan, vinf = win.vinf
+  // Speed needed at a distance: enough for a trip of about three days, or to leave the Earth for good
+  const speed = (r) => Math.sqrt((2 * MU_E) / r + (mars ? dot(vinf, vinf) : -MU_E / (6571 + 384400 * 0.5 + 18000)))
+  const FILL = mars ? 1100 : S.prop // tonnes after refuelling; a lighter ship slows better in thin air
+  const FIXED = mars ? 3 * DAY : 0.9 * DAY
+  const tools = mars && { dest, t0, trip: win.trip, coast, free, place: moon, placeV: moonV, step, spin: mul(moonAxes(0)[1], 7.088218e-5), sun: (T) => unit(sub(sunAt(T), moon(T))) }
+  let found = null
   for (let round = 0; round < 3; round++) {
-    const up0 = unit(padAt(0)); let normal = unit(cross(up0, moon(TRIP)))
+    const up0 = unit(padAt(0)); let normal = unit(cross(up0, mars ? vinf : moon(TRIP)))
     if (dot(normal, north) < 0) normal = mul(normal, -1)
     const { s: inOrbit, back } = ascend(normal)
     // Leave Earth: only the moment of departure is free
-    const speed = (r) => Math.sqrt(2 * MU_E / r - MU_E / (6571 + 384400 * 0.5 + 18000)) // energy for a trip of about three days
     const leave = (T) => {
-      let s = coast({ ...inOrbit, m: S.dry + S.payload + S.prop, p: S.prop }, T)
+      let s = coast({ ...inOrbit, m: S.dry + S.payload + FILL, p: FILL }, T)
       return burn(s, { aim: (x) => x.v, thrust: S.thrust, n: 6, left: (x) => speed(len(x.r)) - len(x.v) })
     }
     const missAngle = (T) => { // on a plain ellipse, how far ahead of the Moon it arrives
       const s = leave(T), h = cross(s.r, s.v), e = sub(mul(cross(s.v, h), 1 / MU_E), unit(s.r)), el = len(e), p = dot(h, h) / MU_E, peri = unit(e)
+      if (mars) { const out = Math.acos(-1 / el), q = cross(unit(h), peri); let d = Math.atan2(dot(vinf, q), dot(vinf, peri)) - out; return { d: ((d + 3 * Math.PI) % (2 * Math.PI)) - Math.PI } }
       const a = p / (1 - el * el), time = (nu) => { const E = 2 * Math.atan(Math.sqrt((1 - el) / (1 + el)) * Math.tan(nu / 2)); return Math.sqrt(a ** 3 / MU_E) * (E - el * Math.sin(E)) }
       const R0 = len(moon(TRIP)), nu = Math.acos(clamp((p / R0 - 1) / el, -1, 1)), now = Math.acos(clamp(dot(peri, unit(s.r)), -1, 1)) * Math.sign(dot(s.r, s.v))
       const at = s.T + time(nu) - time(now), k = unit(h), q = cross(k, peri), m = moon(at)
@@ -239,96 +256,123 @@ export function planFlight(win) {
     let T = marks.orbit + 5400, d
     const rate = (2 * Math.PI) / 5301
     for (let i = 0; i < 7; i++) { d = missAngle(T); let move = d.d / rate; if (i === 0 && move < 0) move += 5301; T += move; if (Math.abs(move) < 0.05) break }
-    const again = Math.abs(d.at - TRIP) > 900 && round < 2
-    TRIP = d.at; plan = { normal, T, inOrbit, back, leave }
+    plan = { normal, T, inOrbit, back, leave }
+    if (mars) { // fold most of the course correction into the departure itself
+      const out = leave(T); found = reachMars(coast(out, out.T + FIXED), tools); if (len(found.dv) < 0.012 || round === 2) break
+      vinf = add(vinf, found.dv); continue
+    }
+    const again = Math.abs(d.at - TRIP) > 900 && round < 2; TRIP = d.at
     if (!again) break
   }
   flyBack(plan.back)
   const { T: go, inOrbit, leave } = plan
   marks.depart = go; marks.refuel = (marks.orbit + go) / 2
+  { // refuel in daylight: the sunlit moment closest to the middle of the wait
+    const lit = [], light = sunDir(t0)
+    coast(inOrbit, go - 900, (x) => { if (x.T > marks.orbit + 900 && dot(unit(x.r), light) > 0.35) lit.push(x.T) })
+    const mid = marks.refuel; if (lit.length) marks.refuel = lit.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a))
+  }
   const log = (s) => put(ship, s, unit(s.v))
   coast(inOrbit, marks.refuel, log)
-  const full = coast({ ...inOrbit }, go); full.m = S.dry + S.payload + S.prop; full.p = S.prop
+  const full = coast({ ...inOrbit }, go); full.m = S.dry + S.payload + FILL; full.p = FILL
   coast({ ...coast(inOrbit, marks.refuel), m: full.m, p: full.p }, go, log)
-  let s = burn(full, { aim: (x) => x.v, thrust: S.thrust, n: 6, log: true, left: (x) => Math.sqrt(2 * MU_E / len(x.r) - MU_E / (6571 + 384400 * 0.5 + 18000)) - len(x.v) })
+  let s = burn(full, { aim: (x) => x.v, thrust: S.thrust, n: 6, log: true, left: (x) => speed(len(x.r)) - len(x.v) })
   marks.departed = s.T
-  const FIX = s.T + 0.9 * DAY; marks.fix = FIX
+  const FIX = s.T + FIXED; marks.fix = FIX; if (mars) site = found.site
   const before = coast(s, FIX, log)
 
   // Small course correction: aim for a low pass that also crosses the landing spot
-  const local = sitePoint(site), ground = RM + site.h / 1000
+  const local = placeOn(site, RD), ground = RD + site.h / 1000
   const siteAt = (T, h = 0) => add(moon(T), turn(moonAxes(T), local), ground + h)
-  const entry = (dv) => {
-    const e = coast({ ...before, v: add(before.v, dv) }, (x) => len(sub(x.r, moon(x.T))) < 60000 || x.T > 6 * DAY - 9e3)
-    const r = sub(e.r, moon(e.T)), v = sub(e.v, moonV(e.T)), h = cross(r, v), vinf2 = dot(v, v) - (2 * MU_M) / len(r)
-    const ecc = sub(mul(cross(v, h), 1 / MU_M), unit(r)), el = len(ecc), k = unit(h), pe = unit(ecc), q = cross(k, pe)
-    const into = add(mul(pe, 1 / el), q, Math.sqrt(1 - 1 / el ** 2)) // direction it arrives along
-    return { b: mul(cross(into, k), len(h) / Math.sqrt(vinf2)), into, vinf2, T: e.T }
-  }
-  const e1 = unit(flat(cross(plan.normal, before.v), unit(before.v))), e2 = unit(plan.normal)
-  let x = [0, 0], arrive = TRIP + 12000, low = RM + LUNAR, reach = 0
-  for (let i = 0; i < 14; i++) {
-    const at = (p) => entry(add(mul(e1, p[0]), e2, p[1]))
-    const e = at(x), spot = unit(sub(siteAt(arrive), moon(arrive)))
-    let side = unit(flat(spot, e.into)); if (dot(cross(side, e.into), moonAxes(arrive)[1]) > 0) side = mul(side, -1)
-    const want = mul(side, low * Math.sqrt(1 + (2 * MU_M) / (low * e.vinf2)))
-    const u = side, w = cross(e.into, side), err = sub(want, e.b), f = [dot(err, u), dot(err, w)], D = 1e-5
-    if (Math.hypot(...f) < 0.3) {
-      const c = coast({ ...before, v: add(before.v, add(mul(e1, x[0]), e2, x[1])) }, (y) => y.T > e.T && dot(sub(y.r, moon(y.T)), sub(y.v, moonV(y.T))) > 0)
-      const rp = len(sub(c.r, moon(c.T))); reach = c.T; arrive = c.T + 9500
-      if (Math.abs(rp - RM - LUNAR) < 1.5) break
-      low -= rp - RM - LUNAR; continue
-    }
-    const ja = mul(sub(at([x[0] + D, x[1]]).b, e.b), 1 / D), jb = mul(sub(at([x[0], x[1] + D]).b, e.b), 1 / D)
-    const a = dot(ja, u), b = dot(jb, u), c = dot(ja, w), d = dot(jb, w), det = a * d - b * c
-    x = [x[0] + (f[0] * d - b * f[1]) / det, x[1] + (a * f[1] - c * f[0]) / det]
-  }
-  if (!reach) throw new Error('no arrival')
-  const trim = add(mul(e1, x[0]), e2, x[1]); marks.trim = len(trim) * 1000
-  s = burn(before, { aim: () => trim, thrust: 0.4, n: 1, dt: 1, log: true, left: (y) => len(trim) - dot(sub(y.v, before.v), unit(trim)) + dot(mul(pull(before.r, before.T), y.T - before.T), unit(trim)) })
-
-  // Brake into lunar orbit, half the burn before the lowest point and half after
   const rel = (y) => ({ r: sub(y.r, moon(y.T)), v: sub(y.v, moonV(y.T)) })
-  const THRUST = 6.9, vp = Math.sqrt(2 * MU_M / (RM + LUNAR) + 0.8), half = ((vp - Math.sqrt(MU_M / (RM + LUNAR))) / (THRUST / s.m)) * 0.46
-  s = coast(s, reach - half, (y) => put(ship, y, unit(cross(y.v, e2))))
-  marks.brake = s.T
-  s = burn(s, { aim: (y) => mul(rel(y).v, -1), thrust: THRUST, n: 3, dt: 1, log: true, left: (y) => { const { r, v } = rel(y); return len(v) - Math.sqrt(MU_M / len(r)) } })
-  marks.lunar = s.T
+  const correct = (trim) => {
+    marks.trim = len(trim) * 1000
+    s = burn(before, { aim: () => trim, thrust: 0.4, n: 1, dt: 1, log: true, left: (y) => len(trim) - dot(sub(y.v, before.v), unit(trim)) + dot(mul(pull(before.r, before.T), y.T - before.T), unit(trim)) })
+  }
+  let span, pole, AHEAD = 0
+  const reachMoon = () => {
+    const entry = (dv) => {
+      const e = coast({ ...before, v: add(before.v, dv) }, (x) => len(sub(x.r, moon(x.T))) < 60000 || x.T > 6 * DAY - 9e3)
+      const r = sub(e.r, moon(e.T)), v = sub(e.v, moonV(e.T)), h = cross(r, v), vinf2 = dot(v, v) - (2 * MU_M) / len(r)
+      const ecc = sub(mul(cross(v, h), 1 / MU_M), unit(r)), el = len(ecc), k = unit(h), pe = unit(ecc), q = cross(k, pe)
+      const into = add(mul(pe, 1 / el), q, Math.sqrt(1 - 1 / el ** 2)) // direction it arrives along
+      return { b: mul(cross(into, k), len(h) / Math.sqrt(vinf2)), into, vinf2, T: e.T }
+    }
+    const e1 = unit(flat(cross(plan.normal, before.v), unit(before.v))), e2 = unit(plan.normal)
+    let x = [0, 0], arrive = TRIP + 12000, low = RM + LUNAR, reach = 0
+    for (let i = 0; i < 14; i++) {
+      const at = (p) => entry(add(mul(e1, p[0]), e2, p[1]))
+      const e = at(x), spot = unit(sub(siteAt(arrive), moon(arrive)))
+      let side = unit(flat(spot, e.into)); if (dot(cross(side, e.into), moonAxes(arrive)[1]) > 0) side = mul(side, -1)
+      const want = mul(side, low * Math.sqrt(1 + (2 * MU_M) / (low * e.vinf2)))
+      const u = side, w = cross(e.into, side), err = sub(want, e.b), f = [dot(err, u), dot(err, w)], D = 1e-5
+      if (Math.hypot(...f) < 0.3) {
+        const c = coast({ ...before, v: add(before.v, add(mul(e1, x[0]), e2, x[1])) }, (y) => y.T > e.T && dot(sub(y.r, moon(y.T)), sub(y.v, moonV(y.T))) > 0)
+        const rp = len(sub(c.r, moon(c.T))); reach = c.T; arrive = c.T + 9500
+        if (Math.abs(rp - RM - LUNAR) < 1.5) break
+        low -= rp - RM - LUNAR; continue
+      }
+      const ja = mul(sub(at([x[0] + D, x[1]]).b, e.b), 1 / D), jb = mul(sub(at([x[0], x[1] + D]).b, e.b), 1 / D)
+      const a = dot(ja, u), b = dot(jb, u), c = dot(ja, w), d = dot(jb, w), det = a * d - b * c
+      x = [x[0] + (f[0] * d - b * f[1]) / det, x[1] + (a * f[1] - c * f[0]) / det]
+    }
+    if (!reach) throw new Error('no arrival')
+    correct(add(mul(e1, x[0]), e2, x[1]))
 
-  // Angle left to the landing spot, along the orbit
-  const AHEAD = 15.2 * DEG
-  const toGo = (y) => { const { r, v } = rel(y), k = unit(cross(r, v)), u = unit(r), g = unit(sub(siteAt(y.T), moon(y.T))), a = Math.atan2(dot(g, cross(k, u)), dot(g, u)); return (a + 2 * Math.PI) % (2 * Math.PI) }
-  const until = (angle, y, log) => { // coast to an exact angle
-    let prev = null
-    y = coast(y, (z) => { const g = toGo(z) - angle, hit = prev !== null && prev > 0 && g <= 0 && prev < 1; prev = g; return hit }, log)
-    for (let i = 0; i < 4; i++) { const { r, v } = rel(y), g = toGo(y) - angle; y = step(y, (g * len(r)) / len(v)) }
-    return y
+    // Brake into lunar orbit, half the burn before the lowest point and half after
+    const THRUST = 6.9, vp = Math.sqrt(2 * MU_M / (RM + LUNAR) + 0.8), half = ((vp - Math.sqrt(MU_M / (RM + LUNAR))) / (THRUST / s.m)) * 0.46
+    s = coast(s, reach - half, (y) => put(ship, y, unit(cross(y.v, e2))))
+    marks.brake = s.T
+    s = burn(s, { aim: (y) => mul(rel(y).v, -1), thrust: THRUST, n: 3, dt: 1, log: true, left: (y) => { const { r, v } = rel(y); return len(v) - Math.sqrt(MU_M / len(r)) } })
+    marks.lunar = s.T
+
+    // Angle left to the landing spot, along the orbit
+    AHEAD = 15.2 * DEG
+    const toGo = (y) => { const { r, v } = rel(y), k = unit(cross(r, v)), u = unit(r), g = unit(sub(siteAt(y.T), moon(y.T))), a = Math.atan2(dot(g, cross(k, u)), dot(g, u)); return (a + 2 * Math.PI) % (2 * Math.PI) }
+    const until = (angle, y, log) => { // coast to an exact angle
+      let prev = null
+      y = coast(y, (z) => { const g = toGo(z) - angle, hit = prev !== null && prev > 0 && g <= 0 && prev < 1; prev = g; return hit }, log)
+      for (let i = 0; i < 4; i++) { const { r, v } = rel(y), g = toGo(y) - angle; y = step(y, (g * len(r)) / len(v)) }
+      return y
+    }
+    const track = (y) => put(ship, y, unit(mul(rel(y).v, -1)))
+    s = coast(s, s.T + 1500, track)
+    s = until(Math.PI + AHEAD, s, track); marks.lower = s.T
+    { // lower one side of the orbit to 15 km above the ground
+      const { r } = rel(s), ra = len(r), rp = ground + 15, v1 = Math.sqrt(2 * MU_M * (1 / ra - 1 / (ra + rp)))
+      s = burn(s, { aim: (y) => mul(rel(y).v, -1), thrust: 1.2, n: 1, dt: 1, log: true, left: (y) => len(rel(y).v) - v1 })
+    }
+    s = until(AHEAD, s, track); marks.descent = s.T
+    pole = unit(cross(rel(s).r, rel(s).v)); span = (2.02 * AHEAD * ground) / len(rel(s).v)
   }
-  const track = (y) => put(ship, y, unit(mul(rel(y).v, -1)))
-  s = coast(s, s.T + 1500, track)
-  s = until(Math.PI + AHEAD, s, track); marks.lower = s.T
-  { // lower one side of the orbit to 15 km above the ground
-    const { r } = rel(s), ra = len(r), rp = ground + 15, v1 = Math.sqrt(2 * MU_M * (1 / ra - 1 / (ra + rp)))
-    s = burn(s, { aim: (y) => mul(rel(y).v, -1), thrust: 1.2, n: 1, dt: 1, log: true, left: (y) => len(rel(y).v) - v1 })
+  const throughAir = () => {
+    const first = reachMars(before, tools); correct(first.dv)
+    // A last touch ten days out: small errors grow over half a year
+    s = coast(s, first.Ta - 10 * DAY, log); const late = reachMars(s, tools, first); marks.touch = s.T; s = { ...s, v: add(s.v, late.dv) }; marks.late = len(late.dv) * 1000
+    s = toAir(s, s.T + 400 * DAY, tools, log); marks.brake = s.T
+    pole = unit(cross(rel(s).r, rel(s).v)); let top = 0
+    const end = glide(s, site, tools, (y, axis, push, q) => { if (q > top) { top = q; marks.hot = y.T } put(ship, y, axis, 0, 0, { push, quick: 9 }) })
+    s = { ...end.s }; span = end.time; marks.descent = s.T
   }
-  s = until(AHEAD, s, track); marks.descent = s.T
+  if (mars) throughAir(); else reachMoon()
 
   // Powered descent, steered the way Apollo was: aim at a point and a speed at a chosen time
   const descend = (tgo, aimAt, end, dt) => {
     while (tgo > end) {
       const { r, v } = rel(s), up = unit(r), g = aimAt(s.T, tgo)
       const want = add(mul(sub(g.r, r), 6 / tgo ** 2), add(mul(sub(s.v, moonV(s.T)), -4), g.v, -2), 1 / tgo)
-      const push = add(want, up, MU_M / len(r) ** 2), force = len(push) * s.m
-      const n = force > 4.6 ? 3 : force > 2.3 ? 2 : 1
-      put(ship, s, unit(push), force / S.thrust, n)
+      const push = add(want, up, MU_M / len(r) ** 2), wind = sub(sub(s.v, moonV(s.T)), moving2(r)), fast = len(wind)
+      const drop = mars ? mul(wind, (-0.5 * marsAir(len(r) - RD) * fast * 1000 * 90) / (s.m * 1000)) : [0, 0, 0] // air helps a little, engines first
+      const thrust = sub(push, drop), force = len(thrust) * s.m, n = clamp(Math.ceil(force / 2.3), 1, 6)
+      put(ship, s, unit(thrust), force / S.thrust, n, { push, quick: 9 })
       s = step(s, dt, push); s.p -= ((force * 1000) / (S.isp * 9.80665)) * dt; s.m = S.dry + S.payload + s.p; tgo -= dt
     }
     return tgo
   }
+  const moving2 = (r) => cross(mars ? tools.spin : [0, 0, 0], r)
   const spot = (T) => sub(siteAt(T), moon(T)), moving = (T) => mul(sub(siteAt(T + 1), siteAt(T - 1)), 0.5) // the ground moves with the Moon
   const turning = (T) => mul(sub(spot(T + 20), spot(T - 20)), 1 / 40)
   const from = unit(flat(mul(rel(s).v, -1), unit(rel(s).r)))
-  const span = (2.02 * AHEAD * ground) / len(sub(rel(s).v, mul(from, 0)))
   const end1 = s.T + span, up1 = unit(sub(siteAt(end1), moon(end1))), behind = unit(flat(from, up1))
   descend(span, () => ({ r: add(add(spot(end1), up1, 0.9), behind, 0.55), v: add(add(turning(end1), up1, -0.034), behind, -0.022) }), 0.6, 0.5)
   marks.final = s.T
@@ -348,7 +392,7 @@ export function planFlight(win) {
 
   // Turn gently: begin rotating before each burn so the ship is already pointing the right way
   const ease = (track) => {
-    for (let i = track.length - 2; i >= 0; i--) if (track[i].fire === 0) track[i].axis = slew(track[i + 1].axis, track[i].axis, 1.2 * DEG * (track[i + 1].T - track[i].T))
+    for (let i = track.length - 2; i >= 0; i--) if (track[i].fire === 0) track[i].axis = slew(track[i + 1].axis, track[i].axis, (track[i].quick || 1.2) * DEG * (track[i + 1].T - track[i].T))
   }
   ease(ship)
 
@@ -357,7 +401,7 @@ export function planFlight(win) {
     const i = find(track, T), a = track[i], b = track[i + 1], dt = b.T - a.T, f = clamp((T - a.T) / (dt || 1), 0, 1), f2 = f * f, f3 = f2 * f
     const r = [0, 1, 2].map((k) => (2 * f3 - 3 * f2 + 1) * a.r[k] + (f3 - 2 * f2 + f) * dt * a.v[k] + (3 * f2 - 2 * f3) * b.r[k] + (f3 - f2) * dt * b.v[k])
     const mix = (x, y) => x + (y - x) * f
-    return { r, v: [0, 1, 2].map((k) => mix(a.v[k], b.v[k])), axis: unit([0, 1, 2].map((k) => mix(a.axis[k], b.axis[k]))), m: mix(a.m, b.m), p: mix(a.p, b.p), fire: a.fire && b.fire ? mix(a.fire, b.fire) : a.fire, n: a.n, q: a.q || 0 }
+    return { r, v: [0, 1, 2].map((k) => mix(a.v[k], b.v[k])), axis: unit([0, 1, 2].map((k) => mix(a.axis[k], b.axis[k]))), m: mix(a.m, b.m), p: mix(a.p, b.p), fire: a.fire && b.fire ? mix(a.fire, b.fire) : a.fire, n: a.n, q: a.q || 0, push: a.push || null }
   }
   const shipAt = (T) => {
     if (T <= 0) { const r = padAt(T); return { r, v: cross(spin, r), axis: unit(r), m: ship[0].m, p: B.prop, fire: T > -3 ? clamp((T + 3) / 2, 0, 1) * 0.9 : 0, n: T > -3 ? 33 : 0, q: 0 } }
@@ -369,7 +413,8 @@ export function planFlight(win) {
     if (T >= marks.catch) { const r = padAt(T, 0.042); return { r, v: cross(spin, r), axis: unit(r), p: boost.at(-1).p, fire: 0, n: 0, q: 0 } }
     return read(boost, T)
   }
-  return { t0, window: win, site, marks, ship, boost, shipAt, boosterAt, padAt, siteAt, moon, moonV, spin, earthAxes, moonAxes, sun: (T) => sunDir(t0 + T * 1000), normal: plan.normal }
+  const sun = mars ? (T) => unit(sub(sunAt(T), shipAt(T).r)) : (T) => sunDir(t0 + T * 1000)
+  return { to: dest.id, dest, t0, window: win, site, marks, ship, boost, shipAt, boosterAt, padAt, siteAt, moon, moonV, spin, earthAxes, moonAxes, sun, sunAt: mars ? sunAt : null, marsWay, earthWay, normal: plan.normal, pole }
 }
 
 function smooth(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }

@@ -1,4 +1,4 @@
-// Shaders for the flight. Earth, Moon, Sun and air are traced per pixel, so they stay sharp from the launch pad to lunar distance.
+// Shaders for the flight. Earth, Moon, Sun and air are traced per pixel, so they stay sharp from the launch pad to another planet.
 const noise = /* glsl */ `
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -12,10 +12,10 @@ void main() { vec4 p = uInv * vec4(position.xy, 1., 1.); vD = uCam * (p.xyz / p.
 export const skyFragment = /* glsl */ `
 precision highp float;
 varying vec3 vD;
-uniform vec3 uSun, uEarthUp, uMoonUp, uPadE, uPadN, uPadKm; uniform float uEarthH, uMoonH, uClear, uSunSize, uSiteOn;
+uniform vec3 uSun, uEarthUp, uMoonUp, uPadE, uPadN, uPadKm; uniform vec3 uBeacon; uniform float uEarthH, uMoonH, uClear, uSunSize, uSiteOn, uRM, uHeat, uTime;
 uniform mat3 uEarthM, uMoonM; uniform vec2 uPad; uniform vec4 uSite;
 uniform sampler2D uDay, uNight, uClouds, uNear, uWide, uMoon, uMoonN, uSiteMap;
-const float RE = 6371., RM = 1734.2, PI = 3.14159265, TOP = 85.;
+const float RE = 6371., PI = 3.14159265, TOP = 85.;
 ${noise}
 // Distance to a sphere from height h above it; x < 0 means a miss
 vec2 ball(vec3 up, float h, float R, vec3 d, float lift) {
@@ -33,23 +33,31 @@ float sunPath(float mu) { float deg = degrees(acos(clamp(mu, -1., 1.))); return 
 
 void main() {
   vec3 d = normalize(vD), col = vec3(0.); float alpha = 0.;
-  vec2 E = ball(uEarthUp, uEarthH, RE, d, 0.), M = ball(uMoonUp, uMoonH, RM, d, 0.);
+  bool near1 = uBeacon.x < 1., near2 = uBeacon.y < 1.;
+  vec2 E = near1 ? ball(uEarthUp, uEarthH, RE, d, 0.) : vec2(-1.), M = near2 ? ball(uMoonUp, uMoonH, uRM, d, 0.) : vec2(-1.);
   bool onEarth = E.x > 0., onMoon = M.x > 0. && !(onEarth && E.x < M.x);
 
   // Values needed for texture sizes are worked out for every pixel, so edges stay clean
   vec3 en = normalize(uEarthUp * (1. + uEarthH / RE) + d * max(E.x, 0.) / RE), el = en * uEarthM;
   vec2 ll = lonLat(el), euv = ll / vec2(2. * PI, PI) + .5, ex = dFdx(euv), ey = dFdy(euv);
   ex.x -= floor(ex.x + .5); ey.x -= floor(ey.x + .5);
-  vec3 mn = normalize(uMoonUp * (1. + uMoonH / RM) + d * max(M.x, 0.) / RM), ml = mn * uMoonM;
+  vec3 mn = normalize(uMoonUp * (1. + uMoonH / uRM) + d * max(M.x, 0.) / uRM), ml = mn * uMoonM;
   vec2 mll = lonLat(ml), muv = mll / vec2(2. * PI, PI) + .5, mx = dFdx(muv), my = dFdy(muv);
   mx.x -= floor(mx.x + .5); my.x -= floor(my.x + .5);
   vec3 hit = uPadKm + d * max(E.x, 0.);
   vec2 q = vec2(dot(hit, uPadE), dot(hit, uPadN)), nuv = q / 36. + .5, wuv = vec2((ll.x - uPad.x) * cos(uPad.y), ll.y - uPad.y) * RE / 900. + .5;
   vec2 nx = dFdx(nuv), ny = dFdy(nuv), wx = dFdx(wuv), wy = dFdy(wuv);
-  vec2 suv = vec2((mll.x - uSite.x) * cos(uSite.y), mll.y - uSite.y) * 1737.4 / uSite.z + .5, sx = dFdx(suv), sy = dFdy(suv);
+  vec2 suv = vec2((mll.x - uSite.x) * cos(uSite.y), mll.y - uSite.y) * (uRM + 3.) / uSite.z + .5, sx = dFdx(suv), sy = dFdy(suv);
 
   if (onMoon) {
     float nl = dot(mn, uSun);
+#ifdef MARS
+    vec3 a = pow(globe(uMoon, muv, mx, my).rgb, vec3(1.2)) * 1.15; float fine = exp(-M.x * .006);
+    a *= 1. + fine * ((fbm(mll * 900.) - .47) * .7 + (fbm(mll * 5200.) - .47) * .5 * exp(-M.x * .03));
+    vec2 s = abs(suv - .5); float k = uSiteOn * (1. - smoothstep(.22, .49, max(s.x, s.y)));
+    if (k > 0.) { vec3 b = globe(uSiteMap, suv, sx, sy).rgb; a = mix(a, mix(dot(b, vec3(.3, .55, .15)) * vec3(1.38, .80, .50), b, .2) * .95, k); }
+    col = a * (max(nl, 0.) * exp(-vec3(.10, .13, .17) * min(sunPath(nl), 12.)) * 1.75 + vec3(.20, .13, .085) * smoothstep(-.1, .25, nl)); alpha = 1.;
+#else
     vec3 north = normalize(uMoonM[1]), e = normalize(cross(north, mn) + 1e-6), n2 = cross(mn, e), t = globe(uMoonN, muv, mx, my).xyz * 2. - 1.;
     vec3 R = normalize(e * t.x * 2.1 + n2 * t.y * 2.1 + mn * max(t.z, .2));
     float rl = max(dot(R, uSun), 0.), ls = rl / (rl + max(-dot(R, d), .12)) * 2.;
@@ -57,6 +65,7 @@ void main() {
     vec2 s = abs(suv - .5); float k = uSiteOn * (1. - smoothstep(.3, .49, max(s.x, s.y)));
     if (k > 0.) a = mix(a, globe(uSiteMap, suv, sx, sy).rgb * .62, k);
     col = a * (mix(rl, ls, .55) * smoothstep(-.035, .09, nl) * 1.12 + .022); alpha = 1.;
+#endif
   } else if (onEarth) {
     float mu = dot(en, uSun), day = smoothstep(-.12, .12, mu);
     vec3 a = globe(uDay, euv, ex, ey).rgb;
@@ -83,7 +92,7 @@ void main() {
   }
 
   // Air: light scattered towards the eye along the way
-  vec2 A = ball(uEarthUp, uEarthH, RE, d, TOP);
+  vec2 A = near1 ? ball(uEarthUp, uEarthH, RE, d, TOP) : vec2(-1.);
   float t0 = uEarthH < TOP ? 0. : A.x, t1 = onEarth ? E.x : A.y;
   if (onMoon) t1 = min(t1, M.x);
   if (A.y > 0. && t1 > t0 && t0 >= 0.) {
@@ -105,13 +114,34 @@ void main() {
     col = col * through + sum * vec3(17., 16., 19.); alpha = max(alpha, 1. - through.g);
     alpha = max(alpha, min(1., dot(sum, vec3(40.))));
   }
+
+#ifdef MARS
+  // Mars: fine dust, butter-coloured by day and bluish close to the Sun
+  vec2 D = near2 ? ball(uMoonUp, uMoonH, uRM, d, 75.) : vec2(-1.);
+  float d0 = uMoonH < 75. ? 0. : D.x, d1 = onMoon ? M.x : D.y;
+  if (D.y > 0. && d1 > d0 && d0 >= 0.) {
+    const int N = 14; vec3 sum = vec3(0.), BD = vec3(.0115, .0135, .0165); float tau = 0., c = dot(d, uSun), L = d1 - d0, last = 0., k = dot(uMoonUp, d) * (uRM + uMoonH);
+    float ph = .052 + .0796 * .42 * .51 / pow(1.49 - 1.4 * c, 1.5); vec3 tint = mix(vec3(.96, .70, .46), vec3(.72, .80, .95), pow(max(c, 0.), 14.)), base = uMoonUp * (uRM + uMoonH);
+    for (int i = 0; i < N; i++) {
+      float f = (float(i) + .5) / float(N), e = uMoonH < 75. ? f * f : f, e1 = uMoonH < 75. ? pow(float(i + 1) / float(N), 2.) : float(i + 1) / float(N), dt = (e1 - last) * L, t = d0 + e * L; last = e1;
+      float h = max((2. * uRM * uMoonH + uMoonH * uMoonH + 2. * t * k + t * t) / (uRM + length(base + d * t)), 0.), den = exp(-h / 10.5) * dt; tau += den * .5;
+      float mu = dot(normalize(base + d * t), uSun), open = smoothstep(-.13 - sqrt(h) * .016, .03 - sqrt(h) * .016, mu);
+      sum += exp(-BD * (tau + 10.5 * exp(-h / 10.5) * min(sunPath(mu), 12.))) * open * BD * ph * den; tau += den * .5;
+    }
+    vec3 through = exp(-BD * tau); col = col * through + sum * tint * 13.; alpha = max(alpha, max(1. - through.g, min(1., dot(sum, vec3(60.)))));
+  }
+#endif
+  // From far away a planet is only a point of light
+  if (uBeacon.x > 0.) { float a = length(cross(d, -uEarthUp)) / uBeacon.z; if (dot(d, uEarthUp) < 0.) col += vec3(.62, .78, 1.) * uBeacon.x * (exp(-a * a) * 2.5 + .12 / (1. + a * a)); }
+  if (uBeacon.y > 0.) { float a = length(cross(d, -uMoonUp)) / uBeacon.z; if (dot(d, uMoonUp) < 0.) col += vec3(1., .60, .36) * uBeacon.y * (exp(-a * a) * 2.5 + .12 / (1. + a * a)); }
   // The Sun, hidden by whatever stands in front
   if (!onEarth && !onMoon) {
     float a = acos(clamp(dot(d, uSun), -1., 1.)); vec3 tint = uEarthH < TOP ? exp(-vec3(.04, .09, .2) * sunPath(dot(uEarthUp, uSun)) * exp(-uEarthH / 8.)) : vec3(1.);
     col += tint * (smoothstep(uSunSize * 1.15, uSunSize, a) * 12. + .35 * exp(-a * 22.) + .06 * exp(-a * 5.));
   }
+  if (uHeat > 0.) col += vec3(1., .40, .13) * uHeat * (.30 + .55 * fbm(d.xy * 5. + vec2(uTime * 3.1, uTime * 7.)) + .3 * fbm(d.yz * 17. - uTime * 9.)); // glowing air outside the window
   col = 1. - exp(-col * 1.25);
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col, max(alpha, min(uHeat, 1.)));
   #include <colorspace_fragment>
   gl_FragColor.rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
 }`
@@ -170,7 +200,7 @@ void main() {
   float r = length(vQ); if (r > 1. || vA < .003) discard;
   float n = fbm(vQ * 2.1 + vSeed * 40. + vAge * .02), a = smoothstep(1., .15, r + (n - .45) * 1.1) * vA;
   vec3 N = normalize(vec3(vQ + (n - .5) * 1.2, sqrt(max(1. - r * r, 0.)) + .2)); float l = .5 + .5 * dot(N, uSunV);
-  vec3 c = uKind > 1.5 ? vec3(.5, .48, .45) * (.4 + l * .6) : uLight * (.42 + .66 * l) * (.84 + n * .3);
+  vec3 c = uKind > 1.5 ? uLight * (.4 + l * .6) : uLight * (.42 + .66 * l) * (.84 + n * .3);
   c = mix(c, vec3(1., .56, .22), vHot * .85);
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
@@ -180,10 +210,14 @@ void main() {
 export const soilVertex = /* glsl */ `
 varying vec2 vUv; varying vec3 vP, vW; void main() { vUv = uv; vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 export const soilFragment = /* glsl */ `
-varying vec2 vUv; varying vec3 vP, vW; uniform sampler2D uMap, uNormal, uHeight; uniform vec3 uSunL, uEye, uShip, uGlow; uniform float uTop, uM, uFade; uniform vec2 uSpot;
+varying vec2 vUv; varying vec3 vP, vW; uniform sampler2D uMap, uNormal, uHeight; uniform vec3 uSunL, uEye, uShip, uGlow, uAir; uniform float uTop, uM, uFade; uniform vec2 uSpot;
 ${noise}
 // Small craters and grain, finer than the survey can see
 float relief(vec2 p) {
+#ifdef MARS
+  vec2 c = floor(p / 2.4), o = p / 2.4 - c - .25 - .5 * vec2(hash(c + 2.), hash(c + 5.)); float rock = hash(c + 9.) > .72 ? smoothstep(.10 + .1 * hash(c + 4.), 0., length(o)) * .5 : 0.; // stones and wind ripples
+  return rock + (fbm(p * .05) - .5) * 2.2 + (fbm(p * .5) - .5) * .5 + (fbm(p * 5.) - .5) * .07 + sin(p.x * 1.1 + p.y * .5 + fbm(p * .12) * 9.) * .035;
+#endif
   float h = 0., s = 60.;
   for (int k = 0; k < 4; k++) { vec2 g = p / s, i = floor(g); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y); float w = hash(c + float(k) * 17.); if (w < .42) continue;
       float R = .12 + .30 * hash(c + 3.7), r = length(g - c - .2 - .6 * vec2(hash(c + 1.3), hash(c + 8.1))) / R; h += s * R * .17 * (smoothstep(1.35, 1., r) * smoothstep(.3, 1., r) * .55 - (1. - smoothstep(0., 1., r)) * .8) * (w - .2); } s *= .31; }
@@ -204,8 +238,27 @@ void main() {
   lit *= 1. - hull * .97;
   float nl = max(dot(n, uSunL), 0.), dusty = nl / (nl + max(dot(n, V), .15)) * 1.5; nl = mix(nl, dusty, .45);
   vec3 a = texture2D(uMap, vUv).rgb; a = mix(a, a * (.8 + .4 * fbm(m * .35)), k);
+#ifdef MARS
+  a = mix(dot(a, vec3(.3, .55, .15)) * vec3(1.38, .80, .50), a, .2) * .95; float sunny = max(dot(n, uSunL), 0.) * lit;
+  vec3 col = a * (vec3(1.62, 1.40, 1.16) * sunny + vec3(.34, .22, .145) * (.55 + .45 * n.y)); float g = length(p); col += a * uGlow * 1200. / (g * g + 400.);
+  col = mix(col, uAir, 1. - exp(-far * .0000135));
+  float edge = max(abs(vP.x), abs(vP.z)); gl_FragColor = vec4(1. - exp(-col * 1.25), uFade * (1. - smoothstep(.72, .99, edge)));
+#else
   vec3 col = a * (vec3(1.12, 1.1, 1.05) * nl * lit + .006); float g = length(p) ; col += a * uGlow * 1200. / (g * g + 400.);
   float edge = max(abs(vP.x), abs(vP.z));
   gl_FragColor = vec4(1. - exp(-col * mix(2.3, 1.25, smoothstep(.12, .6, uSunL.y))), uFade * (1. - smoothstep(.9, .995, edge)));
+#endif
+  #include <colorspace_fragment>
+}`
+
+// Air heated until it glows, wrapped around the side that meets it
+export const heatVertex = 'varying vec3 vN, vV, vP; void main() { vP = position; vN = normal; vec4 w = modelViewMatrix * vec4(position, 1.); vV = normalize(-w.xyz); vN = normal; gl_Position = projectionMatrix * w; }'
+export const heatFragment = /* glsl */ `
+varying vec3 vN, vV, vP; uniform vec3 uWind; uniform mat3 uTurn; uniform float uHeat, uTime;
+${noise}
+void main() {
+  vec3 n = normalize(vN); float f = smoothstep(-.35, .95, dot(n, uWind)), rim = 1. - abs(dot(normalize(uTurn * n), vV));
+  float n1 = fbm(vec2(atan(n.x, n.z) * 3., vP.y * .18) + uTime * vec2(.3, 4.)), g = f * f * (.35 + 1.3 * rim * rim) * (.6 + .8 * n1) * uHeat;
+  gl_FragColor = vec4(mix(vec3(1., .30, .08), vec3(1., .72, .48), f * f * uHeat) * g * 1.5, 1.);
   #include <colorspace_fragment>
 }`

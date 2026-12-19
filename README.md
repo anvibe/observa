@@ -14,7 +14,7 @@ A digital observatory: the Sun, Earth, the Moon, Mars and Venus, lit and turned 
 - `src/sim.js`: camera, time and travel between bodies (GSAP)
 - `src/bodies.js`: text, timeline ranges and landmarks
 - `src/Ground.jsx`, `src/places.json`: the 3D terrain you can fly over
-- `src/flight.js`: the flight to the Moon, calculated; `src/mission.js`: its timeline; `src/Launch.jsx`, `src/rocket.js`, `src/space.js`: how it looks
+- `src/flight.js`: the flight to the Moon, calculated; `src/mars.js`: the way to Mars; `src/mission.js`: its timeline; `src/Launch.jsx`, `src/rocket.js`, `src/space.js`: how it looks
 - `src/night.js`, `src/Tonight.jsx`: what is visible tonight, and the sky view
 - `src/feeds.js`, `src/Live.jsx`: live satellite photographs and the time-lapse
 - `scripts/terrain.py`: how elevation and imagery became `public/terrain`
@@ -59,6 +59,8 @@ A body counts as visible if it is high enough while the sky is dark enough for i
 The route is calculated in the browser from gravity, thrust and drag, with the Moon at its real position. The launch window is the next one with daylight at both ends.
 Rocket figures are rounded public ones for a Starship-size vehicle. Simplified: one refuelling instead of many, no Sun or planet gravity, spherical Earth and Moon, and a steady wind-free atmosphere.
 `scripts/launch.py` bakes the launch area imagery (Sentinel-2 cloudless by EOX, with modified Copernicus Sentinel data 2016).
+For Mars the app searches every launch day and trip length for the next real window, which opens about every 26 months. The ship is then steered through a thin-air entry to Jezero or Gale crater.
+Simplified on the way to Mars: one refuelling, only the Sun, Earth and Mars pull on the ship, steady air without wind or storms, and rolling manoeuvres during entry are left out.
 The cabin in the Astronaut view is imagined.
 This project is not connected to SpaceX.
 

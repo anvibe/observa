@@ -6,6 +6,7 @@ A digital observatory: the Sun, Earth, the Moon, Mars and Venus, lit and turned 
     npm run dev      # local
     npm test         # astronomy checks
     npm run build    # static site in dist/
+    npm run ios      # build and copy into the iOS app, then run ios/App/App.xcodeproj from Xcode
 
 ## How it works
 
@@ -94,3 +95,7 @@ Times come from the image file names, so they are capture times. The time-lapse 
 | Venus | USGS Astrogeology WMS, Magellan colour (NASA) |
 | Earth day and night | NASA GIBS, Blue Marble and Black Marble |
 | Earth clouds | Derived from NASA GIBS, VIIRS NOAA-20 true colour, 21 March 2026 |
+
+## iOS app
+
+`ios/` holds an iPhone and iPad app made with [Capacitor](https://capacitorjs.com). It shows the same code as the website, with everything but Live imagery stored on the device. Run `npm run ios` after every change, or the app keeps the old version. iPhones stay upright; iPads can turn.

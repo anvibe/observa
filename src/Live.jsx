@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FEEDS, feedOf, ago, loadImage, ready } from './feeds.js'
-import { reduced } from './sim.js'
+import { reduced, notch } from './sim.js'
 import { ICONS } from './icons.jsx'
 
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
@@ -108,7 +108,7 @@ export function LiveStage({ live }) {
       // Same place and size as the globe in Observe
       const small = w < 820
       R = Math.min(small ? 0.4 : 0.685, 0.8 * (w / h)) * h / 2
-      cx = w / 2; cy = h * (0.5 - (small ? 0.17 : 0.035))
+      cx = w / 2; cy = h * (0.5 - (small ? 0.17 - notch() / 2 / h : 0.035))
     }
     const paint = ({ img, feed: f }, alpha) => {
       if (alpha <= 0) return

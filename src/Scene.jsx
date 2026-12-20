@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import { BODIES, indexOf } from './bodies.js'
 import { bodyState, latLonToLocal } from './astro.js'
-import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced } from './sim.js'
+import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced, notch } from './sim.js'
 import { loadTexture } from './textures.js'
 import * as S from './shaders.js'
 
@@ -152,7 +152,7 @@ function Rig() {
     const share = Math.min(portrait ? 0.4 : 0.685, 0.8 * (size.width / size.height))
     const old = sim.fit
     sim.fit = 1 / Math.sin(Math.atan(share * Math.tan((FOV / 2) * Math.PI / 180)))
-    const lift = portrait ? 0.17 : 0.035
+    const lift = portrait ? 0.17 - notch() / 2 / size.height : 0.035
     camera.setViewOffset(size.width, size.height, 0, size.height * lift, size.width, size.height)
     if (!intro.current) {
       intro.current = true

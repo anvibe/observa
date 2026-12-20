@@ -63,3 +63,6 @@ export function travel(id) {
 }
 
 export const rangeOf = () => BODIES[indexOf(sim.body)].range
+
+// Height hidden by an iPhone's notch. On phones the sky is drawn this much lower, so it stays clear of the tabs
+export const notch = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--notch')) || 0

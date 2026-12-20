@@ -1,0 +1,7 @@
+{
+  "appId": "com.anvibe.observa",
+  "appName": "OBSERVA",
+  "webDir": "dist",
+  "backgroundColor": "#000000",
+  "ios": { "contentInset": "never" }
+}

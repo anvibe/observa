@@ -18,7 +18,7 @@ export const night = { t: 0, live: false, playing: false, win: null, cur: { az: 
 window.__night = night
 const near = (az) => night.cur.az + ((((az - night.cur.az) % 360) + 540) % 360) - 180
 // Keep the horizon in view for low objects, so it is clear where to look
-const aimAt = ({ alt, az }) => Object.assign(night.aim, { az: near(az), alt: clamp(alt - 14, 18, 62), fov: HOME_FOV })
+const aimAt = ({ alt, az }) => Object.assign(night.aim, { az: near(az), alt: clamp(alt - (innerWidth < 820 ? 6 : 14), 18, 62), fov: HOME_FOV })
 const inWindow = (win, t) => win && t >= win.start && t <= win.end
 
 const stored = () => { try { const p = JSON.parse(localStorage.getItem(KEY)); return Number.isFinite(p?.lat) && Number.isFinite(p?.lon) ? p : null } catch { return null } }
@@ -297,7 +297,7 @@ function PlacePicker({ tonight }) {
   const [text, setText] = useState(''), [data, setData] = useState(null), [at, setAt] = useState(0), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   const input = useRef(), alive = useRef(true)
   useEffect(() => {
-    alive.current = true; input.current?.focus({ preventScroll: true })
+    alive.current = true; if (!matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true }) // on a phone the keyboard would cover the choices
     loadCities().then((d) => alive.current && setData(d), () => alive.current && setNote('The city list did not load. Use your location instead.'))
     return () => { alive.current = false }
   }, [])

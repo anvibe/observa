@@ -177,7 +177,7 @@ function puffs(kind, plan) {
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; return o
 }
 
-function Flight({ plan, maps, land, stars, labels }) {
+function Flight({ plan, maps, land, stars, labels, onDrawn }) {
   const { gl, camera, size } = useThree()
   const k = useMemo(() => {
     gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05
@@ -410,6 +410,7 @@ function Flight({ plan, maps, land, stars, labels }) {
       gl.setViewport(0, 0, W / dpr, H / dpr); draw(walkLens(plan, w, 16 / 9, k.ground), { width: W / dpr, height: H / dpr }, true); gl.copyFramebufferToTexture(k.tv); gl.setViewport(0, 0, size.width, size.height)
       draw(earthLens(plan, w, size.width / size.height, time), size)
     } else draw(lens(plan, w, size.width / size.height, k.ground), size)
+    if (!v.drawn) { v.drawn = true; onDrawn(true) }
   }, 1)
   return null
 }
@@ -439,7 +440,7 @@ const startSound = () => { if (flightSound()) wakeVoice() }
 export const launchGo = (s) => { jump(s); launchReset() }
 
 export function LaunchStage({ onReady, onFail }) {
-  const [data, setData] = useState(null), labels = useRef({})
+  const [data, setData] = useState(null), [drawn, setDrawn] = useState(false), labels = useRef({})
   useEffect(() => {
     let dead = false, land = null, maps = []
     const start = async () => {
@@ -459,8 +460,9 @@ export function LaunchStage({ onReady, onFail }) {
   return (
     <>
       <div className="stage" role="img" aria-label={`Flight to ${goalName()}`}>
-        {data && <Canvas dpr={[1, 1.75]} camera={{ fov: 42 }} gl={{ antialias: true, powerPreference: 'high-performance' }}><Flight {...data} labels={labels} /></Canvas>}
+        {data && <Canvas dpr={[1, 1.75]} camera={{ fov: 42 }} gl={{ antialias: true, powerPreference: 'high-performance' }}><Flight {...data} labels={labels} onDrawn={setDrawn} /></Canvas>}
       </div>
+      {!drawn && <p className="note" role="status">Preparing the flight</p>}
       <div className="marks skymarks" aria-hidden="true">{[['earth', 'Earth'], ['moon', mission.to === 'mars' ? 'Mars' : 'Moon'], ['sun', 'Sun'], ['ship', 'Ship']].map(([id, name]) => <div key={id} ref={(n) => { labels.current[id] = n }} className={id === 'ship' ? 'way on' : 'way'}><span>{name}</span></div>)}</div>
     </>
   )

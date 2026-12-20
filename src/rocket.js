@@ -148,40 +148,62 @@ export function makeBooster(m) {
   g.add(join(around(box(1.1, 13, 1.5), 4, 4.75, 9, Math.PI / 4), m.steel)) // chines
   const eng = bells([[3, 0.95, 0.8], [10, 2.35, 0.8], [20, 3.75, 0.8]], 1.35, m.bell); eng.position.y = 2.3; g.add(eng)
   g.fins = []
-  const bars = [box(4.6, 2.6, 0.14, 2.6, 0, -2.1), box(4.6, 2.6, 0.14, 2.6, 0, 2.1), box(0.14, 2.6, 4.2, 0.3, 0, 0), box(0.14, 2.6, 4.2, 4.9, 0, 0)]
-  for (let i = -2; i <= 2; i++) bars.push(box(0.1, 2.3, 4.2, 2.6 + i * 0.82, 0, 0), box(4.6, 2.3, 0.1, 2.6, 0, i * 0.72))
+  // Grid fins: wide, flat waffles of thin steel, open from top to bottom, on a hinge at the hull
+  const bars = [], R = 6.4, D = 2.35, H = 1.15, wall = (x1, z1, x2, z2, w, h = H) => { const l = Math.hypot(x2 - x1, z2 - z1); bars.push(new THREE.BoxGeometry(l, h, w).rotateY(-Math.atan2(z2 - z1, x2 - x1)).translate((x1 + x2) / 2, 0, (z1 + z2) / 2)) }
+  const rim = [[1.1, -D], [R, -D], [R, D], [1.1, D]]; rim.forEach((p, i) => wall(...p, ...rim[(i + 1) % 4], 0.2, H + 0.1)); wall(0.2, -0.8, 1.1, -D, 0.24); wall(0.2, 0.8, 1.1, D, 0.24); wall(0.2, 0, 1.1, 0, 0.5)
+  for (let c = 1.1 - D * 2 + 0.9; c < R; c += 0.9) for (const s of [-1, 1]) { const t0 = Math.max(0, (1.1 - c) / (D * 2)), t1 = Math.min(1, (R - c) / (D * 2)); if (t1 - t0 > 0.02) wall(c + t0 * D * 2, s * (t0 * 2 - 1) * D, c + t1 * D * 2, s * (t1 * 2 - 1) * D, 0.07) }
+  bars.push(new THREE.CylinderGeometry(0.55, 0.55, 1.9, 20).rotateX(Math.PI / 2).translate(0.2, 0, 0))
   for (const a of [0.62, Math.PI - 0.62, Math.PI + 0.62, -0.62]) { const f = join(bars.map((b) => b.clone()), m.grey); f.position.set(Math.cos(a) * 4.5, 64.5, Math.sin(a) * 4.5); f.rotation.y = -a; g.fins.push(f); g.add(f) }
   g.plume = new Plume(4.2); g.plume.position.y = 0.4; g.add(g.plume)
   return g
 }
 
 export function makePad(m) {
-  const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.4, roughness: 0.7 }), light = new THREE.MeshStandardMaterial({ color: '#b9b6ae', roughness: 0.95 })
+  const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.4, roughness: 0.7 })
   const tower = [], T = V(-22, 0, 0), W = 6, H = 146
   for (const x of [-W, W]) for (const z of [-W, W]) tower.push(beam(V(T.x + x, 0, z), V(T.x + x, H, z), 1.1))
   for (let y = 0; y < H; y += 12) for (const s of [-W, W]) {
     const t = Math.min(y + 12, H)
     tower.push(beam(V(T.x - W, t, s), V(T.x + W, t, s), 0.6), beam(V(T.x + s, t, -W), V(T.x + s, t, W), 0.6), beam(V(T.x - W, y, s), V(T.x, t, s), 0.4), beam(V(T.x + W, y, s), V(T.x, t, s), 0.4), beam(V(T.x + s, y, -W), V(T.x + s, t, 0), 0.4), beam(V(T.x + s, y, W), V(T.x + s, t, 0), 0.4))
   }
-  tower.push(box(6, H - 4, 6, T.x, H / 2, 0), beam(V(T.x, H, 0), V(T.x, H + 14, 0), 0.5))
+  for (let y = 12; y <= H; y += 12) tower.push(box(W * 2 + 2.4, 0.25, W * 2 + 2.4, T.x, y, 0)) // floors
+  tower.push(box(3.4, H - 4, 3.4, T.x - 2, H / 2, -2), beam(V(T.x, H, 0), V(T.x, H + 14, 0), 0.5), box(5, 3.4, 5, T.x, H + 1.7, 0))
+  for (const z of [1.2, 2.1, 3]) tower.push(beam(V(T.x - 4.5, 0, z), V(T.x - 4.5, 100, z), 0.45)) // feed pipes
+  // Short arms that fuel the booster and the ship; they end clear of the hull
+  const arm = (y, x1, h, z) => { for (const s of [-1, 1]) { for (const t of [0, h]) tower.push(beam(V(T.x + W, y + t, s * z), V(x1, y + t, s * z), 0.35)); const n = 4, l = (x1 - T.x - W) / n; for (let i = 0; i < n; i++) tower.push(beam(V(T.x + W + i * l, y, s * z), V(T.x + W + (i + 1) * l, y + h, s * z), 0.22)) } tower.push(box(0.6, h + 0.6, z * 2 + 0.5, x1, y + h / 2, 0), box(x1 - T.x - W, 0.2, z * 2, (x1 + T.x + W) / 2, y, 0)) }
+  arm(92, -8.2, 3.4, 1.6); arm(23, -7, 2.6, 1.5)
   g.add(join(tower, steel))
-  const ring = new THREE.Shape().absarc(0, 0, 10, 0, 7); ring.holes.push(new THREE.Path().absarc(0, 0, 5.2, 0, 7))
-  const table = new THREE.ExtrudeGeometry(ring, { depth: 4, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2).translate(0, 15, 0)
-  g.add(join([table, ...around(cyl(1.3, 1.3, 16, 0, 16), 6, 8)], steel)) // launch mount
-  const tanks = []
-  for (let i = 0; i < 7; i++) tanks.push(cyl(6, 6, 26, 0, 32).translate(-150 - (i % 4) * 16, 0, 60 + Math.floor(i / 4) * 17), new THREE.SphereGeometry(6, 32, 12, 0, 7, 0, 1.57).scale(1, 0.4, 1).translate(-150 - (i % 4) * 16, 26, 60 + Math.floor(i / 4) * 17))
-  g.add(join(tanks, m.white), join([box(46, 9, 20, -120, 4.5, -60), box(20, 6, 16, -80, 3, 74)], light))
-  const apron = new THREE.Mesh(new THREE.CircleGeometry(170, 96).rotateX(-Math.PI / 2).translate(-30, 0.25, 0), new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1, map: concrete(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }))
-  apron.receiveShadow = true; g.add(apron)
+  // The stand: a heavy deck on braced legs, astride the flame trench
+  const deck = new THREE.Shape([[-14, -8], [-8, -12], [8, -12], [14, -8], [14, 8], [8, 12], [-8, 12], [-14, 8]].map((p) => new THREE.Vector2(...p))); deck.holes.push(new THREE.Path().absarc(0, 0, 5.6, 0, 7))
+  const plateOf = (d, y) => new THREE.ExtrudeGeometry(deck, { depth: d, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2).translate(0, y, 0)
+  const pale = new THREE.MeshStandardMaterial({ color: '#8f9296', metalness: 0.35, roughness: 0.65 }), yellow = new THREE.MeshStandardMaterial({ color: '#b98f3a', metalness: 0.1, roughness: 0.7 })
+  const frame = [plateOf(2.6, 15.6)], rails = [], clamps = []
+  for (const s of [-1, 1]) {
+    for (const z of [-8, 0, 8]) frame.push(cyl(1.15, 1.35, 14.2, 1.6, 24).translate(s * 12.4, 0, z), box(4, 1.6, 4, s * 12.4, 0.8, z), box(3.2, 0.8, 3.2, s * 12.4, 15.2, z))
+    for (const z of [-8, 0]) frame.push(beam(V(s * 12.4, 2.5, z), V(s * 12.4, 14.6, z + 8), 0.55), beam(V(s * 12.4, 14.6, z), V(s * 12.4, 2.5, z + 8), 0.55), beam(V(s * 12.4, 8.5, z), V(s * 12.4, 8.5, z + 8), 0.5))
+    frame.push(beam(V(-12, 15, s * 8), V(12, 15, s * 8), 1.1))
+  }
+  // Clamps in a ring under the skirt, and the ring that sprays water
+  clamps.push(...around(box(1.5, 2.2, 0.7, 0.8, 1.1, 0), 20, 5.1, 18.2), ...around(box(0.7, 1.4, 0.5, 0, 0.7, 0), 20, 5.1, 20.2), new THREE.TorusGeometry(7.6, 0.32, 10, 64).rotateX(Math.PI / 2).translate(0, 18.6, 0), new THREE.TorusGeometry(5.9, 0.4, 10, 64).rotateX(Math.PI / 2).translate(0, 15.2, 0))
+  for (const z of [-3, 3]) clamps.push(cyl(0.45, 0.45, 18, 0, 14).translate(15.2, 0, z), beam(V(15.2, 18.1, z), V(6.8, 18.6, z), 0.7))
+  // Walkway, handrails and stairs
+  const path = [[-15.4, -8.8], [-8.6, -13.4], [8.6, -13.4], [15.4, -8.8], [15.4, 8.8], [8.6, 13.4], [-8.6, 13.4], [-15.4, 8.8]]
+  path.forEach(([x, z], i) => { const [u, v] = path[(i + 1) % 8]; frame.push(beam(V(x, 15.8, z), V(u, 15.8, v), 1.5)); for (const y of [17.1, 17.7]) rails.push(beam(V(x, y, z), V(u, y, v), 0.1)); const n = Math.round(Math.hypot(u - x, v - z) / 2.2); for (let k = 0; k < n; k++) rails.push(box(0.1, 1.3, 0.1, x + ((u - x) * k) / n, 17.1, z + ((v - z) * k) / n)) })
+  for (let f = 0; f < 4; f++) { const y = f * 3.95, a = f % 2 ? 20 : 14, b = f % 2 ? 14 : 20; for (const w of [-0.7, 0.7]) { const z = 11.6 + (f % 2) * 1.8 + w; frame.push(beam(V(a, y, z), V(b, y + 3.95, z), 0.22)); rails.push(beam(V(a, y + 1.1, z), V(b, y + 5.05, z), 0.09)) } for (let k = 1; k < 10; k++) frame.push(box(0.5, 0.08, 1.4, a + ((b - a) * k) / 10, y + k * 0.395, 11.6 + (f % 2) * 1.8)); frame.push(box(1.6, 0.15, 3.6, b + (b > a ? 0.6 : -0.6), y + 3.95, 12.5)) }
+  for (const [x, z] of [[13, 10.6], [21.2, 10.6], [13, 14.4], [21.2, 14.4]]) frame.push(beam(V(x, 0, z), V(x, 16, z), 0.28))
+  g.add(join(frame, pale), join(clamps, m.grey), join(rails, yellow))
+  g.still = [...g.children] // what never moves, for the shadows on the land
   // Arms that hold, and later catch, the booster
-  g.arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(T.x + W, 0, s * 4.2); a.add(join([box(30, 2.6, 1.4, 15, 0, s * 1.4), box(30, 0.5, 3, 15, 1.5, s * 1.1), beam(V(0, 7, s), V(20, 1, s * 1.4), 0.5)], m.dark)); g.add(a); return a })
+  g.arms = [-1, 1].map((s) => {
+    const a = new THREE.Group(), b = []; a.position.set(T.x + W, 0, s * 4.2)
+    const at = (x, y, z) => V(x, y * (1 - x / 62), s * z) // a little slimmer towards the tip
+    for (const y of [-2.2, 2.2]) for (const z of [1.1, 3.5]) b.push(beam(at(0, y, z), at(30, y, z), 0.5))
+    for (let i = 0; i < 10; i++) { const x = i * 3, n = i % 2 ? 1 : -1; for (const z of [1.1, 3.5]) b.push(beam(at(x, -2.2 * n, z), at(x + 3, 2.2 * n, z), 0.24), beam(at(x + 3, -2.2, z), at(x + 3, 2.2, z), 0.24)); for (const y of [-2.2, 2.2]) b.push(beam(at(x, y, n > 0 ? 1.1 : 3.5), at(x + 3, y, n > 0 ? 3.5 : 1.1), 0.22), beam(at(x + 3, y, 1.1), at(x + 3, y, 3.5), 0.22)) }
+    b.push(box(22, 0.5, 0.9, 18, 2.2, s * 1.15), cyl(0.8, 0.8, 7, -3.5, 20).translate(0, 0, s * 2.3), beam(V(0, 9, s * 2.3), at(17, 2.2, 2.3), 0.4)) // the rail that carries the booster, the hinge and a stay
+    a.add(join(b, steel)); g.add(a); return a
+  })
   g.setArms = (height, open) => g.arms.forEach((a, i) => { a.position.y = height; a.rotation.y = (i ? -1 : 1) * open })
   return g
-}
-function concrete() {
-  const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), x = c.getContext('2d'), id = x.createImageData(1024, 1024); let s = 3
-  for (let i = 0; i < 1048576; i++) { s = (s * 16807) % 2147483647; const px = i % 1024, py = i >> 10, r = Math.hypot(px - 512, py - 512) / 512, j = px % 64 < 1 || py % 64 < 1 ? -18 : 0, burn = Math.exp(-(((px - 602) / 100) ** 2) - ((py - 512) / 100) ** 2) * 70, v = 205 + (s / 2147483647 - 0.5) * 26 + j - burn; id.data.set([v, v * 0.985, v * 0.95, 255 * Math.min(1, Math.max(0, (1 - r) * 9))], i * 4) }
-  x.putImageData(id, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
 export { MAT as makeMaterials }
 

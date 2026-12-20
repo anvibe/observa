@@ -207,6 +207,40 @@ void main() {
 }`
 
 // The Moon's real surface around the landing spot
+// The launch site: lit with the same sums as the globe around it, so the two meet without an edge
+export const siteVertex = /* glsl */ `
+#include <common>
+#include <shadowmap_pars_vertex>
+varying vec2 vUv; varying vec3 vP; void main() { vUv = uv; vP = position; vec4 worldPosition = modelMatrix * vec4(position, 1.), mvPosition = viewMatrix * worldPosition;
+  #include <shadowmap_vertex>
+  gl_Position = projectionMatrix * mvPosition; }`
+export const siteFragment = /* glsl */ `
+#include <common>
+#include <packing>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+varying vec2 vUv; varying vec3 vP; uniform sampler2D uMap, uMask; uniform vec3 uSunL, uEye; uniform vec2 uFire;
+${noise}
+float sunPath(float mu) { float deg = degrees(acos(clamp(mu, -1., 1.))); return 1. / (max(mu, 0.) + .15 * pow(max(93.885 - min(deg, 93.), .6), -1.253)); }
+void main() {
+  vec3 b = texture2D(uMap, vUv).rgb, d = vP - uEye; float far = length(d), mu = uSunL.y; d /= far;
+  float sea = smoothstep(.0, .03, b.b - b.r * 1.12) * (1. - smoothstep(.12, .3, b.r)), green = smoothstep(.0, .03, b.g - b.b * 1.12) * (1. - sea), fine = exp(-far / 420.), mid = exp(-far / 1600.);
+  // Blades, tufts and grit, finer than the photo can see
+  b *= 1. + (1. - sea) * ((fbm(vP.xz * .07) - .47) * mix(.25, 1., green) * mid + (fbm(vP.xz * .6) - .47) * mix(.22, .9, green) * fine + (vnoise(vP.xz * 5.) - .5) * mix(.3, .8, green) * exp(-far / 90.) + (vnoise(vP.xz * 1.7) - .5) * .7 * green * exp(-far / 260.));
+  float lit = texture2D(uMask, vUv).r;
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  lit = min(lit, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]));
+#endif
+  vec3 sunlight = exp(-vec3(.035, .075, .17) * sunPath(mu)), sky = vec3(.10, .17, .28) * smoothstep(-.12, .12, mu), a = b * 1.15;
+  vec3 col = a * (max(mu, 0.) * sunlight * 2.1 * lit + sky * .8);
+  vec3 H = normalize(uSunL - d); vec2 wave = vec2(vnoise(vP.xz * .4), vnoise(vP.zx * .4 + 7.)) - .5; col += pow(max(dot(normalize(vec3(wave.x * .06, 1., wave.y * .06)), H), 0.), 90.) * sea * .7 * sunlight * 1.6 * lit;
+  float r = length(vP.xz); col += a * vec3(1., .86, .62) * .5 * exp(-r * r / 26000.) * (1. - smoothstep(-.05, .10, mu)); // floodlights before sunrise
+  col += a * vec3(1., .55, .24) * 5. * uFire.x / (1. + (r * r + uFire.y * uFire.y) / 2600.);
+  vec2 e = abs(vUv - .5); float edge = 1. - smoothstep(.38, .495, max(e.x, e.y));
+  gl_FragColor = vec4(1. - exp(-col * 1.25), edge);
+  #include <colorspace_fragment>
+}`
+
 export const soilVertex = /* glsl */ `
 #include <common>
 #include <shadowmap_pars_vertex>

@@ -8,6 +8,7 @@ import { ask } from './store.js'
 import { mission, PLACES, VIEWS, flyTo, prepare, jump, advance, partAt, rate, clock, showAt } from './mission.js'
 import * as S from './space.js'
 import { makeShip, makeBooster, makePad, makeMaterials, makeHeat } from './rocket.js'
+import { makeSite } from './site.js'
 import { makeCabin } from './cabin.js'
 import { makeCrowd, makeGlare, SCREEN, frameCrowd, shoreAt, heard, EYE } from './crowd.js'
 import { makeSurface, makeLift } from './astronaut.js'
@@ -178,10 +179,28 @@ function puffs(kind, plan) {
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; return o
 }
 
+// Some graphics chips cannot compare depths while reading them, and would leave everything in the dark. One pixel tells.
+let soft = null
+function softShadows() {
+  if (soft !== null) return soft
+  soft = true
+  try {
+    const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('webgl2'), p = g.createProgram()
+    for (const [type, code] of [[g.VERTEX_SHADER, 'void main() { gl_Position = vec4(0., 0., 0., 1.); gl_PointSize = 1.; }'], [g.FRAGMENT_SHADER, 'precision highp float; precision highp sampler2DShadow; uniform sampler2DShadow t; out vec4 c; void main() { c = vec4(texture(t, vec3(.5, .5, .25)), texture(t, vec3(.5, .5, .75)), 0., 1.); }']]) { const s = g.createShader(type); g.shaderSource(s, '#version 300 es\n' + code); g.compileShader(s); g.attachShader(p, s) }
+    g.linkProgram(p); g.useProgram(p); g.bindTexture(g.TEXTURE_2D, g.createTexture())
+    g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT16, 1, 1, 0, g.DEPTH_COMPONENT, g.UNSIGNED_SHORT, new Uint16Array([32768]))
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE], [g.TEXTURE_COMPARE_FUNC, g.LEQUAL]]) g.texParameteri(g.TEXTURE_2D, k, v)
+    g.drawArrays(g.POINTS, 0, 1); const px = new Uint8Array(4); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px)
+    soft = px[0] > 200 && px[1] < 50; g.getExtension('WEBGL_lose_context')?.loseContext()
+  } catch { /* keep the usual kind */ }
+  if (import.meta.env.DEV) window.__soft = soft
+  return soft
+}
+
 function Flight({ plan, maps, land, stars, labels, onDrawn }) {
   const { gl, camera, size } = useThree()
   const k = useMemo(() => {
-    gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05
+    gl.shadowMap.enabled = true; gl.shadowMap.type = softShadows() ? THREE.PCFShadowMap : THREE.BasicShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05
     const far = new THREE.Scene(), near = new THREE.Scene(), lensFar = new THREE.PerspectiveCamera(42, 1, 0.0001, 1e4)
     const mars = plan.to === 'mars', defines = mars ? { MARS: 1 } : {}, sink = mars ? 6 : 3.2 // the drawn globe sits just under the detailed ground
     const u = { uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3() }, uEarthUp: { value: new THREE.Vector3() }, uMoonUp: { value: new THREE.Vector3() }, uPadE: { value: new THREE.Vector3() }, uPadN: { value: new THREE.Vector3() }, uPadKm: { value: new THREE.Vector3() },
@@ -199,7 +218,7 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
     const paths = new THREE.Group(), ahead = line(way, '#8d8b87', 0.45), done = line(way, '#e5a84b', 1), orbit = mars ? line(loopOf(A.Body.Mars, plan.t0, 687), '#a8694a', 0.45) : line(Array.from({ length: 200 }, (_, i) => plan.moon(-3600 + (i / 199) * (plan.marks.land + 7200))), '#6d7a92', 0.4)
     paths.add(ahead, done, orbit); if (mars) paths.add(line(loopOf(A.Body.Earth, plan.t0, 365.25), '#6d7a92', 0.5)); far.add(dots, sky, paths)
 
-    const mats = makeMaterials(), ship = makeShip(mats, plan.to), tanker = makeShip(mats, 'tanker'), heat = makeHeat(), booster = makeBooster(mats), pad = makePad(mats)
+    const mats = makeMaterials(), ship = makeShip(mats, plan.to), tanker = makeShip(mats, 'tanker'), heat = makeHeat(), booster = makeBooster(mats), pad = makePad(mats), base39 = makeSite(maps[3].image, Math.min(innerWidth, innerHeight) < 600); pad.add(base39)
     const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25
     const fill = new THREE.HemisphereLight('#9db8e0', '#5a4f42', 0.5), glow = new THREE.PointLight('#ffab60', 0, 0, 1.6), glow2 = glow.clone()
     const cloud = puffs(0, plan), trail = puffs(1, plan), dust = puffs(2, plan); pad.add(cloud, trail)
@@ -227,8 +246,8 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
       const keep = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; const t = pm.fromScene(s, 0.01).texture; gl.toneMapping = keep; return t
     })()
     const cabin = makeCabin()
-    return { crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
-      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); this.tv?.dispose(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
+    return { base39, crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
+      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); base39.free(); this.tv?.dispose(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
   }, [plan, maps, land, stars])
   useEffect(() => () => { k.free(); rumble(0) }, [k])
 
@@ -322,6 +341,9 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
       k.pad.setArms(caught ? 104 : 112, 0.10 + (1 - close) * 0.75)
       const light = clamp(dot(sun, g.u) * 1.6, 0.05, 1)
       for (const o of [k.cloud, k.trail]) { const q = o.material.uniforms; q.uT.value = T; q.uLight.value.set(1, 0.97, 0.93).multiplyScalar(light); set3(q.uSunV.value, sun).transformDirection(camera.matrixWorldInverse) }
+      { const inv = (d) => [dot(d, g.e), dot(d, g.u), -dot(d, g.n)], s = set3(v.a, inv(sun)); k.base39.bake(gl, s, k.pad.still)
+        const burning = w.joined ? w.ship.fire : w.booster?.fire || 0, high2 = Math.max(0, (len(w.joined ? w.base : w.bBase) - RE) * 1000)
+        k.base39.light(s, set3(v.b, inv(mul(rel(pad), -1))), burning * Math.exp(-high2 / 400), high2) }
       k.cloud.visible = T > -4 && T < 75; k.trail.visible = T > 2 && T < 190
     }
 

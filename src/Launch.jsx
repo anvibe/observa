@@ -325,7 +325,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     }
 
     k.crowd.visible = !!L.crowd
-    if (L.crowd) { const { site, u, f, r } = L.crowd; set3(k.crowd.position, rel(site)); basis(k.crowd, r, u, mul(f, -1)); k.crowd.update(time, T + 3, L.party ? (walk.wild ? now() - walk.wild : -1) : null); if (L.party) { k.crowd.party.show(k.tv, size.height * gl.getPixelRatio()); k.crowd.party.say(k.mars ? 'OBSERVA LIVE    MARS' : 'OBSERVA LIVE    THE MOON') } }
+    if (L.crowd) { const { site, u, f, r } = L.crowd; set3(k.crowd.position, rel(site)); basis(k.crowd, r, u, mul(f, -1)); k.crowd.update(time, T + 3, L.party ? (walk.wild ? now() - walk.wild : -1) : null); if (L.party) { k.crowd.party.show(k.tv, size.height * gl.getPixelRatio()); } }
     k.near.fog.density = L.crowd ? 3.6e-5 * Math.exp(-Math.max(alt, 0) / 6) : 0
 
     // Landing site

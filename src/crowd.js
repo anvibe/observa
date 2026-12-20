@@ -111,12 +111,9 @@ export function makeGlare() {
 export const SCREEN = { w: 16, h: 9, y: 7.3, z: -21 }
 function makeParty(rnd) {
   const g = new THREE.Group(), { w, h, y, z } = SCREEN, dark = new THREE.MeshStandardMaterial({ color: '#15171b', roughness: 0.7 }), add = (o) => { o.frustumCulled = false; g.add(o); return o }, box = (a, b, c, x, y2, z2) => new THREE.BoxGeometry(a, b, c).translate(x, y2, z2)
-  add(new THREE.Mesh(mergeGeometries([box(w + 0.7, h + 0.7, 0.5, 0, y, z - 0.3), box(w + 0.7, 1.15, 0.5, 0, y - h / 2 - 0.85, z - 0.3), ...[-1, 1].flatMap((s) => [box(0.35, 16, 0.35, s * (w / 2 + 0.6), 4.6, z - 0.4), box(0.2, 16, 0.2, s * (w / 2 + 1.5), 4.6, z - 0.4), ...Array.from({ length: 9 }, (_, i) => box(1.1, 0.1, 0.12, s * (w / 2 + 1.05), i * 1.5 - 0.4, z - 0.4))])]), dark))
+  add(new THREE.Mesh(mergeGeometries([box(w + 0.7, h + 0.7, 0.5, 0, y, z - 0.3), ...[-1, 1].flatMap((s) => [box(0.35, 16, 0.35, s * (w / 2 + 0.6), 4.6, z - 0.4), box(0.2, 16, 0.2, s * (w / 2 + 1.5), 4.6, z - 0.4), ...Array.from({ length: 9 }, (_, i) => box(1.1, 0.1, 0.12, s * (w / 2 + 1.05), i * 1.5 - 0.4, z - 0.4))])]), dark))
   const picture = { map: { value: null } }
   add(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, y, z), new THREE.ShaderMaterial({ uniforms: picture, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; uniform sampler2D map; void main() { gl_FragColor = vec4(min(texture2D(map, vU).rgb * 1.12 + .012, 1.), 1.); }' }))) // already in screen colours
-  const c = Object.assign(document.createElement('canvas'), { width: 1600, height: 100 }), x = c.getContext('2d'), sign = new THREE.CanvasTexture(c); sign.colorSpace = THREE.SRGBColorSpace; sign.anisotropy = 8
-  g.say = (text) => { if (g.said === text) return; g.said = text; x.fillStyle = '#0b0c0f'; x.fillRect(0, 0, 1600, 100); x.font = `500 50px ${getComputedStyle(document.body).fontFamily}`; x.textBaseline = 'middle'; x.fillStyle = '#e8a552'; x.beginPath(); x.arc(40, 50, 12, 0, 7); x.fill(); x.fillStyle = '#f3f1ec'; x.fillText(text, 72, 53); sign.needsUpdate = true }
-  add(new THREE.Mesh(new THREE.PlaneGeometry(w, 1).translate(0, y - h / 2 - 0.8, z), new THREE.MeshBasicMaterial({ map: sign })))
 
   const time = { value: 0 }, since = { value: 0 }, tall = { value: 800 }, points = (n, fill, names, vertexShader, fragmentShader, blending) => {
     const q = new THREE.BufferGeometry(), a = new Float32Array(n * 4), b = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const [p, r] = fill(i); a.set(p, i * 4); b.set(r, i * 4) }

@@ -1,4 +1,4 @@
-// All sound is generated here, without audio files: a quiet drone for each body, and music, engines and effects for the flight.
+// All sound is generated here, apart from one historic recording: a quiet drone for each body, and music, engines and effects for the flight.
 let ctx, master, filter, verb, drone, hall, voices = [], on = false, chosen = false, last = 90
 const RATIOS = [0.5, 1, 1.5, 2.005, 3.01]
 
@@ -116,6 +116,14 @@ export function tune(note) {
   if (!ctx) return
   while (note > 115) note /= 2
   voices.forEach(({ o, r }) => o.frequency.setTargetAtTime(note * r, ctx.currentTime, 0.9))
+}
+// A recording: fetched ahead of time, then played through the same mixer. play returns a way to stop it, or null when it is not there
+const clips = {}
+export function loadClip(url) { if (ctx && !clips[url]) { clips[url] = {}; fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then((b) => ctx.decodeAudioData(b)).then((b) => { clips[url].sound = b }).catch(() => { delete clips[url] }) } }
+export function playClip(url, level, done) {
+  const b = on && clips[url]?.sound; if (!b) return null
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(gainOf(level, master)); s.onended = done; s.start()
+  return { length: b.duration, stop: () => { s.onended = null; s.stop() } }
 }
 export const soundOn = () => on
 export function setSound(yes, note = last) {

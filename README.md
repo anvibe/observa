@@ -66,8 +66,9 @@ After landing the door opens and the crew lift goes down. On foot: arrows or WAS
 Jumps use the real gravity of the Moon or Mars, and feet follow the real terrain up to 1 km from the ship. The stones and footprints are invented, and walking is faster than in a real suit.
 The cabin in the Astronaut view is imagined.
 The Crowd view stands on the NASA Causeway, a real viewing place about 10 km from the pad across the Banana River. Engine sound arrives about 30 seconds late, as it would there. It is open from the countdown until just after the booster is caught. The people, the shore and the OBSERVA flag are invented.
-The flight has live commentary by a presenter, mission control and the crew, with captions. The words are invented, except Neil Armstrong's line when the flag goes up on the Moon, but times, heights and durations in them come from the calculated flight. The browser's own voices speak them, so they sound different on each device; without English voices only the captions appear.
-Music, engines, radio and cheers are generated in the browser, without audio files. Pressing Launch turns the sound on unless you have used the sound button yourself.
+The flight has live commentary by a presenter, mission control and the crew, with captions. The words are invented, but times, heights and durations in them come from the calculated flight. The browser's own voices speak them, so they sound different on each device; without English voices only the captions appear.
+When the flag first goes up on the Moon you hear Neil Armstrong himself, recorded there in 1969 (NASA, public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga), converted to MP3).
+Music, engines, radio and cheers are generated in the browser. Pressing Launch turns the sound on unless you have used the sound button yourself.
 This project is not connected to SpaceX.
 
 ## Live imagery

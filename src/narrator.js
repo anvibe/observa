@@ -2,7 +2,7 @@
 import { mission, partAt, showAt } from './mission.js'
 import { commentary, moments, moodAt, speakFor } from './commentary.js'
 import { walk } from './walk.js'
-import { soundOn, score, effect, radio, duck } from './sound.js'
+import { soundOn, score, effect, radio, duck, loadClip, playClip } from './sound.js'
 
 export const caption = { who: '', text: '', until: 0 }
 const NAMES = { host: 'Live', control: 'Mission control', crew: 'Crew' }, TONE = { host: [1.1, 1.06], control: [1.04, 0.88], crew: [1.06, 1] }
@@ -16,14 +16,17 @@ export function cast(list) {
   const good = list.filter((v) => /^en/i.test(v.lang) && !NOVELTY.test(v.name)).sort((a, b) => rank(b) - rank(a)), seen = new Set(), all = good.filter((v) => { const n = v.name.replace(/\(.*/, '').trim(); return !seen.has(n) && seen.add(n) })
   return { host: all[0], control: all[1] || all[0], crew: all[2] || all[0] }
 }
-let live = null
+const ARMSTRONG = `${import.meta.env?.BASE_URL || './'}audio/armstrong-1969.mp3` // NASA, public domain
+let live = null, clip = null
 const short = (l) => !!l && l.text.length < 6 // the numbers of the countdown never wait for each other
-function stop() { const was = live; live = null; if (was || speech?.speaking) speech?.cancel(); st.busy = 0; st.now = null; duck(false); radio(false) }
+function stop() { const was = live; live = null; clip?.stop(); clip = null; if (was || speech?.speaking) speech?.cancel(); st.busy = 0; st.now = null; duck(false); radio(false) }
 function speak(line) {
   stop(); const len = speakFor(line.text); st.now = line; st.busy = clock() + len; Object.assign(caption, { who: line.name || NAMES[line.who], text: line.text, until: clock() + len + 1.1 })
+  clip = line.clip ? playClip(line.clip, 1.5, () => { clip = null; st.busy = 0; st.now = null; duck(false) }) : null
+  if (clip) { st.busy = clock() + clip.length + 0.5; caption.until = st.busy; duck(true); return }
   if (!soundOn() || !speech) return
   const voice = cast(speech.getVoices())[line.who]; if (!voice) return
-  const u = new SpeechSynthesisUtterance(line.text), loud = line.text.includes('!'); u.voice = voice; u.lang = voice.lang; u.rate = TONE[line.who][0] + (loud ? 0.05 : 0); u.pitch = TONE[line.who][1] + (loud ? 0.1 : 0)
+  const u = new SpeechSynthesisUtterance(line.text.replace(/[[\]]/g, '')), loud = line.text.includes('!'); u.voice = voice; u.lang = voice.lang; u.rate = TONE[line.who][0] + (loud ? 0.05 : 0); u.pitch = TONE[line.who][1] + (loud ? 0.1 : 0)
   u.onend = u.onerror = () => { if (live !== u) return; live = null; st.busy = 0; st.now = null; duck(false); radio(false) }
   live = u; st.busy = clock() + len * 2; duck(true); if (line.who !== 'host') radio(true, line.text.length > 6); speech.speak(u)
 }
@@ -41,7 +44,7 @@ function onFoot() {
   if (now === 'flag' && before) {
     const up = { who: 'host', text: 'The flag is up! What a day. What a view!' }
     if (st.quoted) st.wait = up
-    else { st.wait = mars ? { who: 'crew', text: 'From the blue planet to the red one. Hello, Mars.' } : { who: 'crew', name: 'Crew, in Neil Armstrong’s words', text: 'That’s one small step for a man, one giant leap for mankind.' }; st.after = up; st.quoted = true }
+    else { st.wait = mars ? { who: 'crew', text: 'From the blue planet to the red one. Hello, Mars.' } : { who: 'crew', name: 'Neil Armstrong, 1969', clip: ARMSTRONG, text: 'That’s one small step for [a] man, one giant leap for mankind.' }; st.after = up; st.quoted = true }
   }
   if (now !== 'flag') st.after = null
 }
@@ -57,8 +60,9 @@ export function narrate() {
     while (st.i < st.lines.length && st.lines[st.i].s <= s) { st.wait = st.lines[st.i++]; st.late = clock() + (short(st.wait) || short(st.now) ? 0 : 1.6) }
     while (st.j < st.fx.length && st.fx[st.j].s <= s) { const f = st.fx[st.j++]; if (!(f.near && mission.view === 'crowd')) effect(f.fx, mission.view === 'crowd' ? 1 : 0.5) }
   }
-  if (live && !soundOn()) stop()
+  if ((live || clip) && !soundOn()) stop()
   onFoot()
+  if (walk.on && mission.to === 'moon') loadClip(ARMSTRONG)
   if (st.after && !st.wait && clock() > st.busy) { st.wait = st.after; st.after = null; effect('cheer') }
   if (st.wait && (clock() > st.busy || clock() > st.late)) { const l = st.wait; st.wait = null; speak(l) }
   score(playing || walk.on || over ? moodAt(plan, mission.T, partAt(s).phase, over) : 'still')

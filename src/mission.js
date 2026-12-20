@@ -7,7 +7,7 @@ const PHASES = (to) => [
   { id: 'cruise', name: 'Cruise' }, to === 'mars' ? { id: 'entry', name: 'Mars entry' } : { id: 'moon', name: 'Moon orbit' }, { id: 'landing', name: 'Landing' },
 ]
 export const PLACES = [['moon', 'Moon', 'the Moon'], ['mars', 'Mars', 'Mars']]
-export const VIEWS = [['auto', 'Director'], ['inside', 'Astronaut'], ['follow', 'Follow'], ['onboard', 'On board'], ['ground', 'Ground'], ['map', 'Map']]
+export const VIEWS = [['auto', 'Director'], ['inside', 'Astronaut'], ['follow', 'Follow'], ['onboard', 'On board'], ['ground', 'Ground'], ['crowd', 'Crowd'], ['map', 'Map']]
 
 export const mission = { to: 'moon', phases: PHASES('moon'), plan: null, s: 0, T: -12, playing: false, real: false, view: 'auto', yaw: 0, pitch: 0, zoom: 1, total: 1, parts: [], seek: 0 }
 if (typeof window !== 'undefined') window.__mission = mission
@@ -16,7 +16,8 @@ export function script(m, to) {
   const P = (T0, T1, dur, phase, shot, title, text, ease) => ({ T0, T1, dur, phase, shot, title, text, ease })
   const start = [
     P(-12, 13, 25, 'launch', 'pad', 'Liftoff', '33 engines lift 5,300 tonnes'),
-    P(13, 42, 12, 'launch', 'low', 'Climbing', 'Leaning out over the Atlantic'),
+    P(13, 25, 7, 'launch', 'low', 'Climbing', 'Leaning out over the Atlantic'),
+    P(25, 42, 9, 'launch', 'crowd', 'From the shore', 'The sound takes half a minute to get here'),
     P(42, 72, 11, 'launch', 'onboard', 'Thickest air', 'The air pushes hardest on the rocket here'),
     P(72, m.sep - 6, 8, 'launch', 'inside', 'Leaving the air behind', 'The sky turns black'),
     P(m.sep - 6, m.sep + 15, 19, 'launch', 'split', 'Separation', 'The ship lights its engines and pushes away'),

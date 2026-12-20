@@ -86,15 +86,21 @@ export function Intro({ tonight, onDone }) {
 
 const TERMS = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/', PRIVACY = 'https://anvibe.github.io/observa/privacy.html'
 
-function Offer({ later, onLater }) {
+// What the shop is doing, and what it answered
+function useShop() {
   const [busy, setBusy] = useState(''), [note, setNote] = useState('')
-  useEffect(() => { if (!store.price) look() }, [])
+  useEffect(() => { if (!store.priced) look() }, [])
   const run = (name, work) => async () => {
     setBusy(name); setNote('')
     setNote((await work().catch(() => 'The App Store did not answer. Try again in a moment.')) || ''); setBusy('')
   }
   const pay = run('buy', async () => (await buy()) === 'pending' && 'Waiting for approval. The flights unlock as soon as it is approved.')
   const back = run('restore', async () => { const r = await restore(); return !r.owned && !r.cancelled && 'No earlier purchase was found for this Apple Account.' })
+  return { busy, note, pay, back }
+}
+
+function Offer({ later, onLater, onFly }) {
+  const { busy, note, pay, back } = useShop(), { owned } = store
   return (
     <>
       <h2 id="offer-title">Take the whole flight</h2>
@@ -103,14 +109,14 @@ function Offer({ later, onLater }) {
         <div><dt>Step outside</dt><dd>Walk, jump, plant your flag</dd></div>
         <div><dt>Every camera</dt><dd>From the cabin to the crowd</dd></div>
       </dl>
-      <p>Pay once, keep it. No subscription. Observe, Live imagery and Tonight are always free.</p>
+      <p>{owned ? 'All of this is yours. Thank you for supporting OBSERVA.' : 'Pay once, keep it. No subscription. Observe, Live imagery and Tonight are always free.'}</p>
       <div className="pair">
-        <button className="cta" disabled={!!busy} onClick={pay}>{busy === 'buy' ? 'One moment' : store.price ? `Unlock for ${store.price}` : 'Unlock'}</button>
-        <button className="quiet" onClick={onLater}>{later}</button>
+        {owned ? <button className="cta" onClick={onFly}>Go to the launch pad</button> : <button className="cta" disabled={!!busy} onClick={pay}>{busy === 'buy' ? 'One moment' : `Unlock for ${store.price}`}</button>}
+        <button className="quiet" onClick={onLater}>{owned ? 'Close' : later}</button>
       </div>
       <p className="note-line" role="status">{note}</p>
       <div className="small">
-        <button disabled={!!busy} onClick={back}>{busy === 'restore' ? 'Looking' : 'Restore purchase'}</button>
+        {!owned && <button disabled={!!busy} onClick={back}>{busy === 'restore' ? 'Looking' : 'Restore purchase'}</button>}
         <a href={TERMS} target="_blank" rel="noreferrer">Terms</a><a href={PRIVACY} target="_blank" rel="noreferrer">Privacy</a>
       </div>
     </>
@@ -118,7 +124,7 @@ function Offer({ later, onLater }) {
 }
 
 // After the introduction: the whole screen. Later, when someone presses Launch: a sheet over the launch pad.
-export function Paywall({ sheet, onLater }) {
+export function Paywall({ sheet, later = 'Stay free', onLater, onFly }) {
   const box = useRef()
   useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
   const key = (e) => { e.stopPropagation(); if (e.key === 'Escape') onLater() }
@@ -126,9 +132,31 @@ export function Paywall({ sheet, onLater }) {
     <div className={sheet ? 'welcome over' : 'welcome full'} onClick={sheet ? onLater : undefined}>
       {!sheet && <div className="scene" data-on="true"><img src={picture('flag')} alt="An astronaut on the Moon beside the OBSERVA flag" /></div>}
       <section className="low" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="offer-title" onKeyDown={key} onClick={(e) => e.stopPropagation()}>
-        <Offer later={sheet ? 'Not now' : 'Stay free'} onLater={onLater} />
+        <Offer later={sheet ? 'Not now' : later} onLater={onLater} onFly={onFly} />
       </section>
       {!sheet && <button className="shut" aria-label="Close" onClick={onLater}>{ICONS.close}</button>}
+    </div>
+  )
+}
+
+// Opened from the top bar: the way back to the offer, an earlier purchase and the introduction
+export function Settings({ onOffer, onIntro, onClose }) {
+  const box = useRef(), { busy, note, back } = useShop(), { owned, price } = store
+  useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
+  const key = (e) => { e.stopPropagation(); if (e.key === 'Escape') onClose() }
+  return (
+    <div className="welcome over" onClick={onClose}>
+      <section className="low settings" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={key} onClick={(e) => e.stopPropagation()}>
+        <h2 id="settings-title">Settings</h2>
+        <div className="rows">
+          <button onClick={onOffer}>Moon and Mars flights<span data-on={!owned}>{owned ? 'Unlocked' : `Unlock for ${price}`}</span>{ICONS.next}</button>
+          {!owned && <button disabled={!!busy} onClick={back}>Restore purchase<span>{busy ? 'Looking' : ''}</span>{ICONS.next}</button>}
+          <button onClick={onIntro}>See the introduction again<span />{ICONS.next}</button>
+        </div>
+        <p className="note-line" role="status">{note}</p>
+        <div className="small"><a href={TERMS} target="_blank" rel="noreferrer">Terms</a><a href={PRIVACY} target="_blank" rel="noreferrer">Privacy</a></div>
+        <button className="shut" aria-label="Close" onClick={onClose}>{ICONS.close}</button>
+      </section>
     </div>
   )
 }

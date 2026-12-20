@@ -13,11 +13,12 @@ import { makeCabin } from './cabin.js'
 import { makeCrowd, makeGlare, SCREEN, frameCrowd, shoreAt, heard, EYE } from './crowd.js'
 import { makeSurface, makeLift } from './astronaut.js'
 import { walk, startWalk, stepWalk, skipRide, leaveWalk, jumpUp, plantFlag, takeFlag, still, groundUnder, blocks, now, onEarth } from './walk.js'
+import { rover, roverCan, roverDo, closeLock, toBox, toRover, BOLTS } from './rover.js'
 import { loadTexture, flightTexture, smallScreen } from './textures.js'
 import { loadGround } from './Ground.jsx'
 import { loadStars, bvTint } from './Tonight.jsx'
 import places from './places.json'
-import { rumble, flightSound } from './sound.js'
+import { rumble, motor, effect, flightSound } from './sound.js'
 import { narrate, hush, wakeVoice, caption } from './narrator.js'
 import { reduced } from './sim.js'
 import { ICONS } from './icons.jsx'
@@ -249,7 +250,7 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     return { base39, crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
       free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); base39.free(); this.tv?.dispose(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
   }, [plan, maps, land, stars])
-  useEffect(() => () => { k.free(); rumble(0) }, [k])
+  useEffect(() => () => { k.free(); rumble(0); motor(0) }, [k])
 
   useEffect(() => {
     const el = gl.domElement, pts = new Map(); let pinch = 0
@@ -402,13 +403,21 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     })
     if (!tv) rumble(walk.on ? (walk.phase === 'lift' ? 0.12 : 0) : shore && mission.playing ? heard(plan, T) : mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' || L.shot === 'inside' ? 0.7 : 0.15 + 0.85 * thick) + w.heat * 0.6 + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
 
-    if (!tv) narrate()
+    if (!tv) { const r = rover; motor(walk.on && (r.ride === 'on' || (r.state === 'opening' && r.speed > 0.05)) ? Math.abs(r.speed) + 0.01 : 0); narrate() }
 
     // Names on the map
     if (!tv) for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base], ['sun', plan.sunAt?.(T)]]) {
-      const n = labels.current[id]; if (!n) continue; if (!p) { n.style.visibility = 'hidden'; continue }
+      const n = labels.current[id]; if (!n) continue; if (!p || walk.on) { n.style.visibility = 'hidden'; continue }
       set3(v.a, rel(p)).project(camera); const ok = map && v.a.z < 1 && Math.abs(v.a.x) < 1.1
       n.style.visibility = ok ? 'visible' : 'hidden'; if (ok) n.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`
+    }
+
+    // Where the box or the rover is, while you are on foot
+    const tag = !tv && labels.current.rover
+    if (tag) {
+      const boxed = rover.state === 'box', far2 = boxed ? toBox() : toRover(), home = boxed ? rover.home : rover; let ok = walk.on && !!home && walk.phase === 'free' && !rover.ride && !L.party && Number.isFinite(far2) && far2 > (boxed ? 4.3 : 5)
+      if (ok) { const f = siteFrame(plan, w); set3(v.a, rel(add(f.site, add(add(mul(f.e, home.x), f.u, k.ground(home.x, home.z) + (boxed ? 2.5 : 2.3)), f.n, -home.z), M))).project(camera); ok = v.a.z < 1 && Math.abs(v.a.x) < 1 && Math.abs(v.a.y) < 0.9 }
+      tag.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { tag.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`; const text = `Rover, ${Math.round(far2)} m`; if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text }
     }
 
     if (L.cabin) {
@@ -445,11 +454,15 @@ export function stepOut() {
   if (mission.s < mission.total) jump(mission.total); mission.playing = false; startSound()
   startWalk(doorWay(plan, worldAt(plan, mission.T)), mission.view === 'inside' ? 'inside' : 'follow'); document.activeElement?.blur?.()
 }
+const useRover = () => { const was = rover.bolts, got = roverDo(); if (got === 'free' || got === 'opened') effect('free', was); else if (got === 'miss') effect('miss') }
 // Keys while on foot; true when the key was used
 export function walkKey(e) {
   if (!walk.on) return false
   const onControl = e.target.closest?.('button, a'), g = (mission.plan.dest.mu / mission.plan.dest.R ** 2) * 1000
   if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)) { walk.keys.add(e.code); if (walk.phase === 'off' && Math.hypot(walk.x, walk.z) > 9) skipRide(); e.preventDefault(); return true }
+  if (e.key === 'Escape' && rover.state === 'lock') { closeLock(); return true }
+  if (e.code === 'KeyR' || (rover.state === 'lock' && (e.code === 'Space' || e.key === 'Enter') && !onControl)) { e.preventDefault(); if (!e.repeat) useRover(); return true }
+  if (e.code === 'Space' && rover.ride && !onControl) { e.preventDefault(); walk.keys.add('Space'); return true }
   if (e.code === 'Space' && !onControl) { e.preventDefault(); if (e.repeat) return true; if (walk.phase === 'free') jumpUp(g); else skipRide(); return true }
   if (e.code === 'KeyE') { if (!e.repeat) walk.flag === 'ground' ? takeFlag() : plantFlag(); return true }
   if (e.key === '+' || e.key === '=') { footZoom(0.8); return true }
@@ -487,7 +500,7 @@ export function LaunchStage({ onReady, onFail }) {
         {data && <Canvas dpr={[1, 1.75]} camera={{ fov: 42 }} gl={{ antialias: true, powerPreference: 'high-performance' }}><Flight {...data} labels={labels} onDrawn={setDrawn} /></Canvas>}
       </div>
       {!drawn && <p className="note" role="status">Preparing the flight</p>}
-      <div className="marks skymarks" aria-hidden="true">{[['earth', 'Earth'], ['moon', mission.to === 'mars' ? 'Mars' : 'Moon'], ['sun', 'Sun'], ['ship', 'Ship']].map(([id, name]) => <div key={id} ref={(n) => { labels.current[id] = n }} className={id === 'ship' ? 'way on' : 'way'}><span>{name}</span></div>)}</div>
+      <div className="marks skymarks" aria-hidden="true">{[['earth', 'Earth'], ['moon', mission.to === 'mars' ? 'Mars' : 'Moon'], ['sun', 'Sun'], ['ship', 'Ship'], ['rover', 'Rover']].map(([id, name]) => <div key={id} ref={(n) => { labels.current[id] = n }} className={id === 'ship' || id === 'rover' ? 'way on' : 'way'}><span>{name}</span></div>)}</div>
     </>
   )
 }
@@ -509,7 +522,7 @@ function figures(plan, T, w, back) {
 }
 
 // A thumb pad for touch screens
-function Pad({ g }) {
+function Pad({ g, riding }) {
   const knob = useRef(), base = useRef()
   const move = (e) => {
     const b = base.current.getBoundingClientRect(), R = b.width / 2; let x = (e.clientX - b.left - R) / (R * 0.8), y = (e.clientY - b.top - R) / (R * 0.8); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l }
@@ -519,8 +532,26 @@ function Pad({ g }) {
   useEffect(() => end, [])
   return <div className="foot">
     <div className="stick" ref={base} aria-hidden="true" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e) }} onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e)} onPointerUp={end} onPointerCancel={end}><i ref={knob} /></div>
-    <button className="hop" onPointerDown={() => jumpUp(g)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') jumpUp(g) }}>Jump</button>
+    {riding ? <button className="hop" onPointerDown={() => { rover.brake = true }} onPointerUp={() => { rover.brake = false }} onPointerCancel={() => { rover.brake = false }} onPointerLeave={() => { rover.brake = false }}>Brake</button>
+      : <button className="hop" onPointerDown={() => jumpUp(g)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') jumpUp(g) }}>Jump</button>}
   </div>
+}
+
+// The lock on the rover's box: stop the dot inside the arc
+function Lock() {
+  const dot = useRef(), arc = useRef(), ring = useRef(), R = 70, at = (a, r = R) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`
+  useEffect(() => {
+    let id; const draw = () => {
+      id = requestAnimationFrame(draw); const r = rover; if (r.state !== 'lock') return
+      dot.current.setAttribute('transform', `translate(${at(r.dot)})`); arc.current.setAttribute('d', `M ${at(r.arc - r.wide / 2)} A ${R} ${R} 0 0 1 ${at(r.arc + r.wide / 2)}`)
+      const f = r.flash, age = f ? r.t - f.t : 9; ring.current.dataset.flash = age < 0.35 ? (f.good ? 'good' : 'miss') : ''
+    }
+    draw(); return () => cancelAnimationFrame(id)
+  }, [])
+  return <button className="lock" aria-label="Stop the dot" onPointerDown={(e) => { e.preventDefault(); useRover() }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); useRover() } }}>
+    <svg ref={ring} viewBox="-90 -90 180 180" aria-hidden="true"><circle r={R} /><path ref={arc} /><circle ref={dot} className="dot" r="9.500" />
+      {Array.from({ length: BOLTS }, (_, i) => <circle key={i} className="bolt" data-free={i < rover.bolts || undefined} cx={(i - (BOLTS - 1) / 2) * 20} r="5" />)}</svg>
+  </button>
 }
 
 // On phones everything that is not needed at a glance lives here, behind the three dots
@@ -547,15 +578,16 @@ export function LaunchUI({ ready, failed, refresh }) {
   const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined && mission.view !== 'inside', idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
   const date = plan.to === 'mars' ? whenYear : when, { v, speed, alt, tank, name: height, pace } = figures(plan, T, w, back), r = rate(), atS = (mission.s / mission.total) * 100
   const act = (f) => () => { f(); refresh() }
-  const walking = walk.on, earth = onEarth(), call = Math.round(len(plan.moon(m.land)) / 299792.458 / 60), free = walk.phase === 'free', inHand = walk.flag === 'hand', done = T >= m.land + 7, world = plan.to === 'mars' ? 'Mars' : 'the Moon', pull = plan.dest.mu / plan.dest.R ** 2 * 1000
+  const walking = walk.on, earth = onEarth(), call = Math.round(len(plan.moon(m.land)) / 299792.458 / 60), free = walk.phase === 'free', can = walking && !earth ? roverCan() : null, locked = walking && rover.state === 'lock', riding = !!rover.ride, inHand = walk.flag === 'hand', done = T >= m.land + 7, world = plan.to === 'mars' ? 'Mars' : 'the Moon', pull = plan.dest.mu / plan.dest.R ** 2 * 1000
   const tale = !walking ? null : earth ? ['On Earth', plan.to === 'mars' ? `Florida, ${call} minutes later` : 'Florida is watching you live'] : walk.phase === 'out' ? ['Opening the door', `${Math.round(walk.lift)} metres above the ground`] : walk.phase === 'lift' ? ['Going down', 'The crew lift lowers you to the ground'] : !free ? ['First steps', `Your weight here is ${Math.round(pull / 0.0981)}% of normal`]
-    : walk.planting ? ['Planting the flag', plan.to === 'mars' ? 'The air is thin, so it barely moves' : 'A rod holds it open, as there is no wind'] : walk.far ? ['As far as it is safe', 'Your air is enough for the way back'] : [`Walking on ${world}`, null]
+    : locked ? ['Open the box', rover.misses ? 'Missed. The arc is a little wider now' : `Stop the dot inside the amber arc. Bolt ${rover.bolts + 1} of ${BOLTS}`] : rover.state === 'opening' ? ['The box is open', 'Stand back, the rover comes out by itself']
+    : walk.planting ? ['Planting the flag', plan.to === 'mars' ? 'The air is thin, so it barely moves' : 'A rod holds it open, as there is no wind'] : walk.far ? ['As far as it is safe', 'Your air is enough for the way back'] : [`${riding ? 'Driving' : 'Walking'} on ${world}`, null]
   const shore = mission.view === 'crowd' && T < m.catch + 60 ? (T < -1 ? 'NASA Causeway, 10 km from the pad' : T < 30 ? 'The sound takes 30 seconds to get here' : null) : null
   const noGround = T > m.catch + 60 && T < m.final - 60, landed = walking || (done && !mission.playing) || (done && walk.been)
   const views = walking ? [['follow', 'Follow'], ['inside', 'Astronaut'], ['earth', 'Crowd on Earth']].map(([id, name]) => [name, () => { walk.show = null; walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 }, earth ? id === 'earth' : walk.view === id])
     : VIEWS.map(([id, name]) => [name, () => { mission.view = id; launchReset() }, mission.view === id, (id === 'ground' || id === 'crowd') && noGround])
   const phases = mission.phases.map((p) => [p.name, () => { if (launchGo(mission.parts.find((x) => x.phase === p.id).s)) { mission.playing = true; startSound() } }, p.id === part.phase])
-  const second = walking ? ['See the ship', leaveWalk] : landed ? [over ? 'Fly again' : 'Continue', launchToggle] : [mission.real ? 'Back to short version' : 'Watch in real time', () => { mission.real = !mission.real }, mission.real]
+  const second = locked ? ['Leave it', closeLock] : walking ? ['See the ship', leaveWalk] : landed ? [over ? 'Fly again' : 'Continue', launchToggle] : [mission.real ? 'Back to short version' : 'Watch in real time', () => { mission.real = !mission.real }, mission.real]
   const dots = <button className="dots" aria-label="More options" aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}>{ICONS.dots}</button>
   const groups = [['Camera', views], ...(walking ? [] : [['Jump to', phases], ['Fly to', PLACES.map(([id, name]) => [name, () => flyTo(id), mission.to === id])]]), ['More', [second, ['Reset view', launchReset]]]].map(([name, items]) => [name, items.map(([label, run, ...rest]) => [label, act(run), ...rest])])
   return (
@@ -563,16 +595,17 @@ export function LaunchUI({ ready, failed, refresh }) {
       <nav className="bodies phases" aria-label="Parts of the flight">
         {phases.map(([name, run, on]) => <button key={name} aria-current={on || undefined} onClick={act(run)}>{name}</button>)}
       </nav>
-      <section className={`title${idle ? ' idle' : ''}`} aria-live="polite">{goal}<h2>{tale ? tale[0] : idle ? `Flight to ${goalName()}` : part.title}</h2><p>{tale ? tale[1] || <><span className="keys">Arrows or WASD to walk, Shift to run<br />Space to jump, E for the flag</span>{walk.steps < 12 && <span className="touch">Use the pad to walk, drag to look around</span>}</> : idle ? 'Cape Canaveral, ready to launch' : shore || part.text}</p></section>
+      <section className={`title${idle ? ' idle' : ''}`} aria-live="polite">{goal}<h2>{tale ? tale[0] : idle ? `Flight to ${goalName()}` : part.title}</h2><p>{tale ? tale[1] || (riding ? <><span className="keys">Arrows or WASD to drive<br />Space to brake, R to get out</span>{rover.driven < 30 && <span className="touch">Push the pad forward to drive, sideways to turn</span>}</>
+        : <><span className="keys">Arrows or WASD to walk, Shift to run<br />Space to jump, E for the flag{can === 'open' ? <><br />R to open the box</> : can === 'drive' ? <><br />R to drive</> : null}</span><span className="touch">{walk.steps < 8 ? 'Use the pad to walk, drag to look around' : rover.state === 'box' && !can ? 'A rover is waiting in the box' : ''}</span></>) : idle ? 'Cape Canaveral, ready to launch' : shore || part.text}</p></section>
       {caption.until > performance.now() / 1000 && <p className="says"><b>{caption.who}</b>{caption.text}</p>}
-      {walking && free && <Pad g={pull} />}
+      {walking && free && !earth && rover.state !== 'opening' && (locked ? <Lock /> : <Pad key={riding} g={pull} riding={riding} />)}
       <aside className={`panel${idle ? ' idle' : ''}`} aria-label="Flight">
-        <div className="heading"><h3>{clock(T)}</h3><p>{walking ? 'On foot' : mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${date.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>
+        <div className="heading"><h3>{clock(T)}</h3><p>{walking ? (riding ? 'On the rover' : 'On foot') : mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${date.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>
         {walking ? <dl>
-          <div><dt>Speed</dt><dd>{(walk.pace * 3.6).toFixed(1)} km/h</dd></div>
+          <div><dt>Speed</dt><dd>{((riding ? Math.abs(rover.speed) : walk.pace) * 3.6).toFixed(1)} km/h</dd></div>
           <div><dt>{free ? 'From the ship' : 'Height'}</dt><dd>{num.format(free ? Math.hypot(walk.x, walk.z) : Math.max(0, walk.y))} m</dd></div>
           <div><dt>Gravity</dt><dd>{Math.round(pull / 0.0981)}% of Earth</dd></div>
-          <div><dt>Steps</dt><dd>{num.format(walk.steps)}</dd></div>
+          {riding ? <div><dt>Driven</dt><dd>{distance(rover.driven / 1000)}</dd></div> : <div><dt>Steps</dt><dd>{num.format(walk.steps)}</dd></div>}
         </dl> : <dl>
           <div><dt>{back ? 'Booster speed' : pace}</dt><dd>{num.format(speed)} km/h</dd></div>
           <div><dt>{height}</dt><dd>{distance(alt)}</dd></div>
@@ -584,6 +617,7 @@ export function LaunchUI({ ready, failed, refresh }) {
           {!landed ? <button className="cta" onClick={act(launchToggle)}>{idle ? 'Launch' : over ? 'Fly again' : mission.playing ? 'Pause' : 'Continue'}</button>
             : !walking ? <button className="cta" onClick={act(stepOut)}>{walk.been ? 'Walk again' : 'Step outside'}</button>
             : !free ? <button className="cta" onClick={act(skipRide)}>Skip the ride</button>
+            : can ? <button className="cta" disabled={can === 'wait'} onPointerDown={can === 'stop' ? (e) => { e.preventDefault(); useRover(); refresh() } : undefined} onClick={can === 'stop' ? (e) => { if (!e.detail) act(useRover)() } : act(useRover)}>{{ open: 'Open the box', stop: 'Stop the dot', drive: 'Drive the rover', leave: 'Get out', wait: rover.state === 'opening' ? 'Opening' : 'One moment' }[can]}</button>
             : <button className="cta" disabled={!!walk.planting} onClick={act(inHand ? plantFlag : takeFlag)}>{inHand ? 'Plant the flag' : 'Take the flag'}</button>}
           <button className="quiet" aria-pressed={second[2]} onClick={act(second[1])}>{second[0]}</button>
           {dots}

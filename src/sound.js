@@ -47,6 +47,15 @@ export function rumble(level) {
   roar.deep.gain.setTargetAtTime(level * 1.5 * flutter, t, 0.15); roar.mid.gain.setTargetAtTime(level * 1.1 * flutter, t, 0.2); roar.snap.gain.setTargetAtTime(level * level * 0.8, t, 0.25)
 }
 
+// The rover's electric motors, heard through the seat
+let motors = null
+export function motor(speed, push = 0) {
+  if (!ctx) return
+  if (!motors) { if (!speed) return; const out = gainOf(0, master), lp = band('lowpass', 700); lp.connect(out); motors = { out, lp, all: [[1, 'sawtooth'], [1.503, 'triangle'], [4, 'sine']].map(([k, type], i) => { const o = ctx.createOscillator(); o.type = type; o.connect(gainOf([0.3, 0.4, 0.12][i], lp)); o.start(); return { o, k } }) } }
+  const t = ctx.currentTime, v = Math.min(1, Math.abs(speed) / 9); for (const { o, k } of motors.all) o.frequency.setTargetAtTime((46 + v * 118) * k, t, 0.08)
+  motors.lp.frequency.setTargetAtTime(300 + v * 900, t, 0.1); motors.out.gain.setTargetAtTime(speed && on ? (0.05 + v * 0.1 + push * 0.03) * (voiceRoom ? 0.45 : 1) : 0, t, 0.12)
+}
+
 // Music: written note by note a moment ahead, so that it can change with the flight
 const hz = (n) => 440 * 2 ** ((n - 69) / 12)
 const MOODS = { // bpm, loudness, chords (root, third, fifth from a bass note)
@@ -112,6 +121,7 @@ export function effect(name, level = 0.5) {
     for (const [f, a] of [[700, 0.2], [1500, 0.1]]) { const s = ctx.createBufferSource(), b = band('bandpass', f, 0.6), g = gainOf(0, master); s.buffer = white(); s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * level, t + 0.5); g.gain.setTargetAtTime(a * level * 0.5, t + 3, 2); g.gain.setTargetAtTime(0, t + 8, 1.4); s.connect(b); b.connect(g); g.connect(hall); s.start(t); s.stop(t + 14) }
     for (let i = 0; i < 18; i++) { const at = t + 1.1 + i * 0.5 + Math.random() * 0.25; burst(at, 1.1, 130, 0.6, 0.8 * level, 'lowpass'); burst(at + 0.3, 0.7, 3200, 0.8, 0.035 * level) }
   }
+  if (name === 'free' || name === 'miss') { const good = name === 'free', g = gainOf(0, hall); g.connect(master); g.gain.setValueAtTime(good ? 0.12 : 0.07, t); g.gain.exponentialRampToValueAtTime(0.0005, t + (good ? 0.7 : 0.25)); for (const f of good ? [523 * 2 ** (level * 4 / 12), 1046 * 2 ** (level * 4 / 12)] : [150, 158]) { const o = ctx.createOscillator(); o.type = good ? 'sine' : 'triangle'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.8) } if (good) burst(t, 0.12, 700, 1.5, 0.6) }
   if (name === 'clap') people(t, 4, level * 0.8, 4)
   if (name === 'ignite') { burst(t, 2.6, 220, 0.5, 1.4, 'lowpass'); burst(t, 0.7, 1200, 0.5, 0.35) }
   if (name === 'clunk') { burst(t, 0.5, 160, 0.8, 1.3, 'lowpass'); burst(t, 0.09, 900, 2, 0.5) }

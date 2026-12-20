@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { walk, stones, PLANT, DOOR, FEET, DECK } from './walk.js'
+import { rover, cleared, placeRover } from './rover.js'
+import { makeBox, makeBuggy, makeTracks } from './buggy.js'
 
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
 const std = (color, roughness = 0.85, metalness = 0, more) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more })
@@ -40,11 +42,14 @@ function makeAstronaut() {
     const lean = clamp(pace * 0.035, 0, 0.16) + (walk.phase === 'free' ? 0.03 : 0) + work * 0.2 + (air ? 0.08 : 0)
     at.lean += (lean - at.lean) * k; at.crouch += (work * (0.2 + hit * 0.12) - at.crouch) * k
     legs.forEach(({ a, b, s }) => { const q = stride + (s < 0 ? Math.PI : 0), bend = at.crouch * 2.1; to(a, air ? -0.35 + s * 0.16 : -Math.sin(q) * A - bend); to(b, air ? 0.75 : 0.05 + A * 1.5 * Math.max(0, Math.cos(q)) + bend * 2) })
-    const holding = walk.flag === 'hand'
+    const sit = rover.ride ? smooth(rover.sit) : 0, holding = walk.flag === 'hand' && !sit
+    if (sit) legs.forEach(({ a, b, s }) => { a.rotation.x = -1.45 * sit; b.rotation.x = 1.4 * sit; a.rotation.z = s * 0.06 * sit })
+    else legs.forEach(({ a }) => { a.rotation.z = 0 })
     arms.forEach(({ a, b, s }) => {
       const q = stride + (s < 0 ? Math.PI : 0), grip = holding && s < 0; let x = air ? -0.5 : Math.sin(q) * A * 0.75 - 0.08, y = air ? -0.7 : -0.32 - A * 0.6, z = s * (air ? 0.6 : 0.17)
       if (grip) { x = -0.5; y = -1.05; z = -0.12 }
       if (work) { x += (-1.15 + hit * 0.28 - x) * work; y += (-0.5 - y) * work; z += (s * -0.22 - z) * work }
+      if (sit) { const stick = s !== rover.side; x = stick ? -0.62 : -0.5; y = stick ? -0.78 : -0.7; z = s * (stick ? 0.02 : 0.1) } // the hand on the middle side holds the stick
       to(a, x); to(b, y); a.rotation.z += (z - a.rotation.z) * k
     })
     const sway = calm ? 0 : Math.sin(time * 1.3) * 0.004, hop = pace * (moon ? 0.045 : 0.02) * Math.cos(stride) ** 2
@@ -106,25 +111,31 @@ void main() { // a boot sole: two rounded pads with ridges
 
 // Everything that stands on the ground around the ship
 export function makeSurface(mars, ground) {
-  const g = new THREE.Group(), man = makeAstronaut(), flag = makeFlag(), rocks = stones(mars), o = new THREE.Object3D(); g.add(man, flag)
+  const g = new THREE.Group(), man = makeAstronaut(), flag = makeFlag(), box = makeBox(), buggy = makeBuggy(), tracks = makeTracks(mars, ground), rocks = stones(mars), o = new THREE.Object3D(), turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); let swept = null; g.add(man, flag, box, buggy, tracks)
   const raw = new THREE.IcosahedronGeometry(1, 4); raw.deleteAttribute('normal'); raw.deleteAttribute('uv'); const shape = mergeVertices(raw), p = shape.attributes.position, v = new THREE.Vector3()
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.86 + 0.2 * Math.sin(v.x * 3.1 + v.y * 2.3) * Math.cos(v.z * 2.7 + v.x) + 0.09 * Math.sin(v.y * 7 + v.z * 6); p.setXYZ(i, v.x * n, v.y * n, v.z * n) } shape.computeVertexNormals()
   const heap = new THREE.InstancedMesh(shape, std('#fff', 1), rocks.length), tint = new THREE.Color(mars ? '#a5836a' : '#77746d'), c = new THREE.Color(); heap.castShadow = heap.receiveShadow = true; heap.frustumCulled = false
   rocks.forEach((r, i) => { o.position.set(r.x, ground(r.x, r.z) + r.size * 0.12, r.z); o.rotation.set(0, r.turn, 0); o.scale.set(r.size, r.size * r.flat, r.size * (0.75 + r.flat * 0.4)); o.updateMatrix(); heap.setMatrixAt(i, o.matrix); heap.setColorAt(i, c.copy(tint).multiplyScalar(r.tone)) }); g.add(heap)
   const MAX = 900, soles = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 0.46).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: printVertex, fragmentShader: printFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, uniforms: { uTint: { value: new THREE.Color(mars ? '#c98d62' : '#a5a29a') } } }), MAX); soles.count = 0; soles.frustumCulled = false; g.add(soles)
   // Grains kicked up by each step fall back in clean arcs
-  const N = 260, grain = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.013), std(mars ? '#b5805a' : '#8d8a83', 1), N), fly = Array.from({ length: N }, () => ({ t: 9 })); let next = 0, drawn = null; grain.frustumCulled = false; g.add(grain)
+  const N = 620, grain = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.013), std(mars ? '#b5805a' : '#8d8a83', 1), N), fly = Array.from({ length: N }, () => ({ t: 9 })); let next = 0, drawn = null; grain.frustumCulled = false; g.add(grain)
   const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), hand = new THREE.Vector3()
   g.man = man; g.flag = flag; g.rocks = rocks; g.grains = fly
   g.update = (dt, time, grav, calm) => {
     const w = walk; man.visible = w.been; flag.visible = w.been && (w.flag === 'ground' || !!w.planting || (w.flag === 'hand' && w.view !== 'inside') || (w.flag === 'ship' && w.view !== 'inside'))
-    soles.visible = grain.visible = w.been; walk.light = !mars
+    soles.visible = grain.visible = box.visible = buggy.visible = tracks.visible = w.been; walk.light = !mars
     if (!w.been) return
+    if (swept !== w.out) { // make room for the box
+      swept = w.out; const zero = new THREE.Matrix4().makeScale(0, 0, 0); rocks.forEach((r, i) => { if (cleared(w.out, r.x, r.z, r.size)) heap.setMatrixAt(i, zero) }); heap.instanceMatrix.needsUpdate = true
+    }
+    placeRover(w.out); const b = rover.home; box.position.set(b.x, ground(b.x, b.z), b.z); box.rotation.y = b.heading; box.update(); buggy.update(dt, calm); tracks.update()
     const hide = w.on && w.view === 'inside'; for (const m of man.mats) if (m.colorWrite === hide) { m.colorWrite = m.depthWrite = !hide } // from inside the helmet only the shadow is left
-    man.position.set(w.x, w.y, w.z); man.rotation.y = w.heading; man.pose(dt, time, calm)
+    man.position.set(w.x, w.y, w.z); if (rover.ride === 'on') man.quaternion.copy(buggy.q); else man.rotation.set(0, w.heading, 0); man.pose(dt, time, calm)
     // The flag: carried rolled up, pushed into the ground, then opened
     const a = w.heading, side = -0.36, held = (x, y, z) => hand.set(w.x + Math.cos(a) * x + Math.sin(a) * z, w.y + y, w.z - Math.sin(a) * x + Math.cos(a) * z)
-    if (w.spot) {
+    if (rover.ride && w.flag === 'hand') { // it flies from the back of the rover
+      flag.quaternion.copy(buggy.q); flag.position.set(-0.4 * rover.side, 0.72, -1.3).applyQuaternion(buggy.q).add(buggy.position); flag.quaternion.multiply(turn); flag.wave(smooth(rover.sit), calm ? 0 : Math.sin(time * 5) * Math.min(1, Math.abs(rover.speed) / 8) * 0.5, time, mars && !calm ? 1 : 0)
+    } else if (w.spot) {
       const P = w.flag === 'ground' ? PLANT : w.planting, f = smooth(P / 0.6), push = clamp((P - 0.6) / 1.5, 0, 1), stepDown = (Math.floor(push * 3) + smooth((push * 3) % 1)) / 3, open = smooth((P - 2.1) / 1.1), since = w.flag === 'ground' ? w.t - w.planted + 0.3 : 0
       held(side, CARRY, 0.3); flag.position.lerpVectors(hand, v.set(w.spot.x, w.spot.y + CARRY * (1 - Math.min(1, stepDown)), w.spot.z), f); flag.rotation.set(0, w.spot.heading + Math.PI * f, w.flag === 'ground' ? 0 : Math.sin(P * 19) * 0.012 * (push > 0 && push < 1 ? 1 : 0))
       flag.wave(open, calm || since > 14 ? 0 : Math.sin((P + since) * 3.2) * Math.exp(-since * 0.34), time, mars && !calm ? 1 : 0)
@@ -132,7 +143,7 @@ export function makeSurface(mars, ground) {
     // Footprints
     const last = w.prints.at(-1); if (last !== drawn) { drawn = last; soles.count = w.prints.length
       w.prints.forEach((s, i) => { const e = 0.3; n.set(ground(s.x - e, s.z) - ground(s.x + e, s.z), 2 * e, ground(s.x, s.z - e) - ground(s.x, s.z + e)).normalize(); o.position.set(s.x, s.y + 0.006, s.z); o.scale.setScalar(1); o.quaternion.setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, s.heading)); o.updateMatrix(); soles.setMatrixAt(i, o.matrix) }); soles.instanceMatrix.needsUpdate = true }
-    for (const s of w.kicks) for (let i = 0; i < 9; i++) { const b = s.heading + (Math.random() - 0.5) * 1.6, sp = (0.2 + Math.random() * 0.5) * (0.5 + w.pace * 0.25); fly[next++ % N] = { t: 0, x: s.x, y: s.y, z: s.z, vx: Math.sin(b) * sp + Math.sin(s.heading) * w.pace * 0.2, vz: Math.cos(b) * sp + Math.cos(s.heading) * w.pace * 0.2, vy: 0.25 + Math.random() * 0.55, s: 0.4 + Math.random() } }
+    for (const s of w.kicks) for (let i = 0; i < 9; i++) { const b = s.heading + (Math.random() - 0.5) * (s.spray ? 0.7 : 1.6), sp = (0.2 + Math.random() * 0.5) * (0.5 + (s.spray ? s.spray * 0.4 : w.pace * 0.25)); fly[next++ % N] = { t: 0, x: s.x, y: s.y, z: s.z, vx: Math.sin(b) * sp + Math.sin(s.heading) * w.pace * 0.2, vz: Math.cos(b) * sp + Math.cos(s.heading) * w.pace * 0.2, vy: (0.25 + Math.random() * 0.55) * (s.spray ? 1 + s.spray * 0.17 : 1), s: 0.4 + Math.random() } }
     fly.forEach((d, i) => { d.t += dt; const y = d.t < 9 ? d.vy * d.t - (grav * d.t * d.t) / 2 : -1; o.scale.setScalar(y > -0.005 ? d.s : 0); o.position.set(d.x + d.vx * d.t || 0, (d.y || 0) + y, d.z + d.vz * d.t || 0); o.rotation.set(d.t * 5, i, 0); o.updateMatrix(); grain.setMatrixAt(i, o.matrix) }); grain.instanceMatrix.needsUpdate = true
   }
   return g

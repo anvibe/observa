@@ -209,7 +209,7 @@ function Land({ data }) {
       if (!pts.delete(e.pointerId)) return
       pinch = 0
       if (!pts.size) el.classList.remove('dragging')
-      if (e.type === 'pointerup' && moved < 5 && e.button === 0) flyTo(e)
+      if (e.type === 'pointerup' && moved < 5 && e.button === 0 && !e.leaving) flyTo(e)
     }
     const flyTo = (e) => {
       const b = el.getBoundingClientRect()

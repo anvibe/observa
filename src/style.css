@@ -74,6 +74,25 @@ body:has(.ui[data-hidden='true']), body:has(.ui[data-hidden='true']) canvas { cu
   .ui[data-walk] .shade { background: linear-gradient(180deg, rgba(0, 0, 0, .8), transparent 18%), linear-gradient(0deg, rgba(0, 0, 0, .75) 20%, transparent 46%); }
 }
 
+@media (min-width: 820px) { .ui[data-walk] .title p { max-width: 245px; } }
+
+/* The lock on the rover's box */
+.lock { position: absolute; left: 50%; bottom: 150px; translate: -50% 0; width: 208px; height: 208px; border-radius: 50%; background: rgba(0, 0, 0, .5); touch-action: none; -webkit-tap-highlight-color: transparent; }
+.lock svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.5; }
+.lock path { stroke: var(--amber); stroke-width: 9; }
+.lock .dot { fill: #fff; stroke: none; }
+.lock .bolt { stroke: rgba(255, 255, 255, .6); }
+.lock .bolt[data-free] { fill: var(--amber); stroke: var(--amber); }
+.lock svg[data-flash='good'] { stroke: var(--amber); }
+.lock svg[data-flash='miss'] { animation: no .3s; }
+@keyframes no { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.ui:has(.lock) .says { bottom: 374px; }
+@media (max-width: 819px) {
+  .ui[data-walk] .lock { order: 3; position: static; translate: none; align-self: center; margin: 12px auto 14px; width: 190px; height: 190px; }
+  .ui:has(.lock) .says { display: none; }
+  .ui[data-tab='launch'][data-walk]:has(.lock) .actions .quiet { display: block; } .ui[data-tab='launch']:has(.lock) .dots { display: none; }
+}
+
 /* Tonight */
 .bodies .faint { opacity: .42; }
 .bodies .faint[aria-current], .bodies .faint:hover { opacity: .8; }
@@ -189,6 +208,9 @@ dl div, .spots button { display: flex; justify-content: space-between; gap: 8px;
 .mark span { position: absolute; left: 11px; top: -8px; white-space: nowrap; text-shadow: 0 0 4px #000, 0 0 10px #000; }
 .mark.on::before { background: var(--amber); border-color: var(--amber); }
 body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
+body:has(.ui[data-hidden='true']) .mark { pointer-events: none; }
+.hint { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); text-align: center; font-size: 13px; color: #d8d6d1; text-shadow: 0 0 8px #000; pointer-events: none; opacity: 0; animation: hint 3.2s; }
+@keyframes hint { 0%, 100% { opacity: 0; } 20%, 75% { opacity: 1; } }
 
 @media (max-width: 1180px) and (min-width: 820px) {
   :root { --edge: 32px; }
@@ -342,6 +364,13 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
 .welcome.over { background: rgba(0, 0, 0, .45); animation-duration: .3s; }
 .welcome.over::after { display: none; }
 .welcome.over .low { max-width: none; background: #0a0a0a; border-top: 1px solid var(--line); padding-top: 26px; animation: rise .4s cubic-bezier(.2, .9, .3, 1); }
+.welcome .rows { margin-top: 14px; }
+.welcome .rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; border-bottom: 1px solid var(--line); text-align: left; }
+.welcome .rows span { margin-left: auto; white-space: nowrap; color: var(--soft); }
+.welcome .rows span[data-on='true'] { color: var(--amber); }
+.welcome .rows svg { flex: none; margin-right: -5px; opacity: .6; }
+.welcome .rows button:disabled { opacity: .6; }
+.welcome .settings .shut { top: 16px; }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @media (min-width: 820px) {

@@ -12,6 +12,7 @@ export const ICONS = {
   pause: <Icon><path d="M9 6v12M15 6v12" strokeWidth="2.400" /></Icon>,
   prev: <Icon><path d="m14.500 6-6 6 6 6" /></Icon>,
   dots: <Icon><g fill="currentColor" stroke="none"><circle cx="5.500" cy="12" r="1.700" /><circle cx="12" cy="12" r="1.700" /><circle cx="18.500" cy="12" r="1.700" /></g></Icon>,
+  settings: <Icon><path d="M4 8h9M18 8h2M4 16h2M11 16h9" /><circle cx="15.500" cy="8" r="2.500" /><circle cx="8.500" cy="16" r="2.500" /></Icon>,
   close: <Icon><path d="m6.500 6.500 11 11m0-11-11 11" /></Icon>,
   next: <Icon><path d="m9.500 6 6 6-6 6" /></Icon>,
 }

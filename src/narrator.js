@@ -2,6 +2,7 @@
 import { mission, partAt, showAt } from './mission.js'
 import { commentary, moments, moodAt, speakFor } from './commentary.js'
 import { walk } from './walk.js'
+import { rover } from './rover.js'
 import { soundOn, score, effect, radio, duck, loadClip, playClip } from './sound.js'
 
 export const caption = { who: '', text: '', until: 0 }
@@ -34,6 +35,17 @@ function speak(line) {
 export function wakeVoice() { if (!speech) return; speech.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speech.speak(u) }
 export function hush() { stop(); st.wait = st.after = null; caption.until = 0; score(null); st.plan = null }
 
+// What the rover does, once for each landing
+let heard = {}
+function onRover() {
+  if (rover.state === 'box' && !rover.bolts) heard = {}
+  const r = rover, once = (id, sure, line, fx) => { if (!sure || heard[id]) return; heard[id] = true; if (fx) effect(...fx); if (line && !st.wait) st.wait = line }
+  once('lid', r.state === 'opening' && r.t > 0.5, { who: 'crew', text: 'All four bolts are free. The box is opening!' }, ['clunk', 0.5])
+  once('down', r.walls > 0.8, null, ['clang', 0.5])
+  once('go', r.ride === 'on' && Math.abs(r.speed) > 1.5, { who: 'host', text: `And there it goes! We are driving on ${mission.to === 'mars' ? 'Mars' : 'the Moon'}!` })
+  if (r.hit) { effect('clunk', 0.5); r.hit = 0 }
+}
+
 // On foot there is no timeline, so what you do sets the words
 function onFoot() {
   const now = !walk.on ? '' : walk.flag === 'ground' ? 'flag' : walk.phase === 'free' ? 'free' : 'out', mars = mission.to === 'mars', goal = mars ? 'Mars' : 'the Moon'
@@ -61,7 +73,7 @@ export function narrate() {
     while (st.j < st.fx.length && st.fx[st.j].s <= s) { const f = st.fx[st.j++]; if (!(f.near && mission.view === 'crowd')) effect(f.fx, mission.view === 'crowd' ? 1 : 0.5) }
   }
   if ((live || clip) && !soundOn()) stop()
-  onFoot()
+  onFoot(); if (walk.on) onRover()
   if (walk.on && mission.to === 'moon') loadClip(ARMSTRONG)
   if (st.after && !st.wait && clock() > st.busy) { st.wait = st.after; st.after = null; walk.wild = clock(); walk.show = { cut: clock(), end: clock() + 12 }; effect('party', 1) } // the words are out: Earth goes wild
   if (walk.show && clock() > walk.show.end) walk.show = null

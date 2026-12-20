@@ -12,8 +12,9 @@ import { useTonight, TonightStage, TonightUI } from './Tonight.jsx'
 import { TARGETS } from './night.js'
 import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo, walkKey } from './Launch.jsx'
 import { walk, leaveWalk } from './walk.js'
+import { rover } from './rover.js'
 import { mission } from './mission.js'
-import { Splash, Intro, Paywall, seen, setSeen } from './Welcome.jsx'
+import { Splash, Intro, Paywall, Settings, seen, setSeen } from './Welcome.jsx'
 import { store } from './store.js'
 import { forgetTextures } from './textures.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
@@ -83,7 +84,10 @@ export default function App() {
     return () => removeEventListener('hashchange', change)
   }, [])
   const enter = (to) => { setSeen(); setWelcome(null); if (to) location.hash = to }
-  const { owned, offer } = store, covered = !!welcome || offer
+  const [panel, setPanel] = useState(null) // settings, or the offer opened from there
+  const { owned, offer } = store, covered = !!welcome || offer || !!panel
+  const fly = () => { setPanel(null); enter('launch') }, had = useRef(owned)
+  useEffect(() => { if (owned && !had.current && panel === 'offer') fly(); had.current = owned }, [owned])
   useEffect(() => { if (owned && welcome === 'offer') enter('launch') }, [owned, welcome])
   const openLive = (id) => { if (live.feed.body !== id) live.select(id === 'sun' ? 'corona' : 'americas'); location.hash = 'live' }
   const openObserve = (id) => { location.hash = 'observe'; if (id !== sim.body) go(id) }
@@ -119,7 +123,7 @@ export default function App() {
     tick((n) => n + 1)
   }
 
-  // Cinematic mode: fullscreen where the browser allows it, and the interface fades when idle
+  // Cinematic mode: fullscreen where the browser allows it, with nothing over the picture until the next tap
   const enterCinema = () => {
     setCinema(true)
     // The iOS app already fills the screen, and asking for web fullscreen there closes the app
@@ -137,29 +141,30 @@ export default function App() {
   useEffect(() => {
     sim.drift = ground.drift = cinema
     if (!cinema) { setHidden(false); return }
-    let t, x, y
-    const hide = () => { setHidden(true); if (ui.current?.contains(document.activeElement)) document.activeElement.blur() }
-    const wake = (e) => {
-      if (e?.type === 'keydown' && walk.on) return // walking keeps the view clean
-      if (e?.type === 'pointermove') { // ignore the jitter browsers send without real movement
-        const still = x !== undefined && Math.hypot(e.clientX - x, e.clientY - y) < 4
-        if (still) return
-        x = e.clientX; y = e.clientY
-        if (e.buttons) return // dragging the body keeps the view clean
-      }
-      setHidden(false); clearTimeout(t); t = setTimeout(hide, 2200)
+    setHidden(true); if (ui.current?.contains(document.activeElement)) document.activeElement.blur()
+    // Moving and zooming keep the view clean. One plain tap ends it
+    const fingers = new Map(); let tap = false
+    const down = (e) => { tap = fingers.size === 0; fingers.set(e.pointerId, [e.clientX, e.clientY, performance.now()]) }
+    const up = (e) => {
+      const from = fingers.get(e.pointerId); fingers.delete(e.pointerId)
+      if (e.type === 'pointercancel' || !from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10 || performance.now() - from[2] > 500) tap = false
+      if (!tap || fingers.size) return
+      e.leaving = true // the terrain must not take it as "fly there"
+      // The click that follows must not press a button that has just come back
+      const swallow = (c) => { c.stopPropagation(); c.preventDefault() }
+      addEventListener('click', swallow, true); setTimeout(() => removeEventListener('click', swallow, true), 400)
+      leaveCinema()
     }
-    t = setTimeout(hide, 900)
-    const events = ['pointermove', 'pointerup', 'keydown']
-    events.forEach((n) => addEventListener(n, wake))
-    return () => { clearTimeout(t); events.forEach((n) => removeEventListener(n, wake)) }
+    const events = [['pointerdown', down], ['pointerup', up], ['pointercancel', up]]
+    events.forEach(([n, f]) => addEventListener(n, f, true))
+    return () => events.forEach(([n, f]) => removeEventListener(n, f, true))
   }, [cinema])
 
   useEffect(() => {
     const key = (e) => {
       if (covered || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target.matches?.('input[type=text]')) return
-      if (tab === 'launch' && walkKey(e)) return
+      if (tab === 'launch' && walkKey(e)) { if (cinema && rover.state === 'lock') leaveCinema(); return }
       const onControl = e.target.closest?.('button, a, input')
       if (e.key === 'Escape') { if (cinema) leaveCinema(); else if (tab === 'launch') { if (walk.on) leaveWalk() } else if (tab === 'tonight') tonight.setPicking(false); else if (onGround) leaveGround(); else if (tab === 'observe' && sim.surfaceMode) toggleSurface(false) }
       else if (tab === 'tonight') {
@@ -233,6 +238,7 @@ export default function App() {
               onClick={() => { chooseSound(!sound, body.note); if (!sound) wakeVoice(); tick((n) => n + 1) }}>{sound ? ICONS.sound : ICONS.mute}</button>
             <button aria-label="Cinematic mode" aria-pressed={cinema} title="Cinematic mode (F)"
               onClick={cinema ? leaveCinema : enterCinema}>{ICONS.full}</button>
+            {store.app && <button aria-label="Settings" title="Settings" onClick={() => { mission.playing = false; setPanel('settings') }}>{ICONS.settings}</button>}
           </div>
         </header>
 
@@ -309,9 +315,12 @@ export default function App() {
         </>}
       </div>
 
+      {cinema && <p className="hint" role="status">Tap anywhere to leave full screen</p>}
       {welcome === 'splash' && <Splash short={seen()} onDone={() => setWelcome(seen() ? null : 'intro')} />}
       {welcome === 'intro' && <Intro tonight={tonight} onDone={() => (owned ? enter('observe') : setWelcome('offer'))} />}
       {welcome === 'offer' && <Paywall onLater={() => enter('observe')} />}
+      {panel === 'settings' && <Settings onOffer={() => setPanel('offer')} onIntro={() => { setPanel(null); setWelcome('intro') }} onClose={() => setPanel(null)} />}
+      {panel === 'offer' && <Paywall later="Not now" onLater={() => setPanel(null)} onFly={fly} />}
       {!welcome && offer && <Paywall sheet onLater={() => { store.offer = false; tick((n) => n + 1) }} />}
     </>
   )

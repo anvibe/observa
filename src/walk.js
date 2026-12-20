@@ -1,7 +1,10 @@
 // On foot after landing: the ride down, walking, jumping and the flag. No drawing here.
 // Metres around the landing site: x east, y up, z south. A heading h points along (sin h, cos h) in x and z.
+import { resetRover, pauseRover, stepRover, roverSolid, cleared, rover } from './rover.js'
+
 export const FEET = 4.2, DOOR = 22.8, DECK = 0.14 // legs below the ship's base, door sill above it, thickness of the lift floor
-const LIFT = 5.95, EDGE = 1000, RIDE = 11
+export const EDGE = 1000
+const LIFT = 5.95, RIDE = 11
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
@@ -13,21 +16,22 @@ if (typeof window !== 'undefined') window.__walk = walk
 // The crowd on Earth: chosen as a view, or cut to for a moment. show: { cut, end } and wild are times in seconds
 export const now = () => performance.now() / 1000
 export const onEarth = () => walk.on && (walk.view === 'earth' || (!!walk.show && now() >= walk.show.cut))
-export const resetWalk = () => { Object.assign(walk, fresh()); still() }
-export const leaveWalk = () => { walk.on = false; walk.show = null; still() }
+export const resetWalk = () => { Object.assign(walk, fresh()); resetRover(); still() }
+export const leaveWalk = () => { walk.on = false; walk.show = null; pauseRover(); still() }
 export const still = () => { walk.keys.clear(); walk.stick = [0, 0] }
 // out: the heading the door faces
 export function startWalk(out, view = 'follow') {
   if (walk.been) { walk.on = true; walk.view = view; return } // back to where you stood
-  Object.assign(walk, fresh(), { on: true, been: true, out, heading: out, yaw: out + Math.PI + 0.45, view })
+  resetRover(); Object.assign(walk, fresh(), { on: true, been: true, out, heading: out, yaw: out + Math.PI + 0.45, view })
 }
 export function skipRide() { if (walk.phase !== 'free') { walk.t = 99; walk.phase = 'off'; walk.lift = DECK; walk.door = walk.inner = 1; stand(12); free() } }
 const stand = (r) => { walk.x = Math.sin(walk.out) * r; walk.z = Math.cos(walk.out) * r; walk.heading = walk.out }
 const free = () => { Object.assign(walk, { phase: 'free', flag: 'hand', yaw: walk.out + 0.35, pitch: 0.16, dist: 5.5, y: 0 }) }
 
-export function jumpUp(g) { if (walk.phase === 'free' && !walk.air && !walk.planting) { walk.vy = g < 2 ? 1.75 : 2.25; walk.air = true } }
-export function plantFlag() { if (walk.phase === 'free' && walk.flag === 'hand' && !walk.air && !walk.planting) { walk.planting = 0.001; walk.pace = 0 } }
-export function takeFlag() { if (walk.phase === 'free' && walk.flag === 'ground' && !walk.planting) { walk.flag = 'hand'; walk.spot = null } }
+const onFeet = () => !rover.ride && (rover.state === 'box' || rover.state === 'out')
+export function jumpUp(g) { if (onFeet() && walk.phase === 'free' && !walk.air && !walk.planting) { walk.vy = g < 2 ? 1.75 : 2.25; walk.air = true } }
+export function plantFlag() { if (onFeet() && walk.phase === 'free' && walk.flag === 'hand' && !walk.air && !walk.planting) { walk.planting = 0.001; walk.pace = 0 } }
+export function takeFlag() { if (onFeet() && walk.phase === 'free' && walk.flag === 'ground' && !walk.planting) { walk.flag = 'hand'; walk.spot = null } }
 export const PLANT = 3.4
 
 // Height of the drawn ground, read from the same triangles that are on screen
@@ -54,7 +58,7 @@ export function stones(mars, count = 420) {
 export function blocks(out, rocks) {
   const list = [[Math.sin(out) * LIFT, Math.cos(out) * LIFT, 1.75]]
   for (let i = 0; i < 4; i++) { const a = out + Math.PI / 4 + (i * Math.PI) / 2; list.push([Math.sin(a) * 10, Math.cos(a) * 10, 1.75]) }
-  for (const r of rocks) if (r.size > 0.3) list.push([r.x, r.z, r.size * 1.05 + 0.2])
+  for (const r of rocks) if (r.size > 0.3 && !cleared(out, r.x, r.z, r.size)) list.push([r.x, r.z, r.size * 1.05 + 0.2])
   return list
 }
 
@@ -79,6 +83,9 @@ export function stepWalk(dt, { g, ground, solid, look = true }) {
     }
     return
   }
+  const key = (...c) => (c.some((k) => w.keys.has(k)) ? 1 : 0)
+  let f = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') - w.stick[1], s = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + w.stick[0]
+  if (!w.planting && !w.air && stepRover(dt, { g, ground, solid }, { f, s })) return
   w.dist += (5.5 - w.dist) * (1 - Math.exp(-dt * 2))
   if (w.planting) {
     w.planting += dt; w.pace = 0
@@ -86,8 +93,6 @@ export function stepWalk(dt, { g, ground, solid, look = true }) {
     if (w.planting >= PLANT) { w.planting = 0; w.flag = 'ground'; w.planted = w.t }
     return
   }
-  const key = (...c) => (c.some((k) => w.keys.has(k)) ? 1 : 0)
-  let f = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') - w.stick[1], s = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + w.stick[0]
   const push = Math.min(1, Math.hypot(f, s)), fast = key('ShiftLeft', 'ShiftRight') || w.run || Math.hypot(...w.stick) > 0.92, want = push * (fast ? 4.6 : 2)
   if (push > 0.05) {
     w.show = null // whoever walks wants to see the way
@@ -96,7 +101,7 @@ export function stepWalk(dt, { g, ground, solid, look = true }) {
   }
   w.pace += (want - w.pace) * (1 - Math.exp(-dt * (w.air ? 0.4 : want > w.pace ? 5 : 7))); if (w.pace < 0.02 && !push) w.pace = 0
   let x = w.x + Math.sin(w.heading) * w.pace * dt, z = w.z + Math.cos(w.heading) * w.pace * dt
-  for (const [a, b, r] of solid) { const dx = x - a, dz = z - b, d = Math.hypot(dx, dz), R = r + 0.3; if (d < R) { const k = d > 1e-6 ? R / d : 1; x = a + (d > 1e-6 ? dx * k : R); z = b + dz * k } }
+  for (const [a, b, r] of [...solid, ...roverSolid()]) { const dx = x - a, dz = z - b, d = Math.hypot(dx, dz), R = r + 0.3; if (d < R) { const k = d > 1e-6 ? R / d : 1; x = a + (d > 1e-6 ? dx * k : R); z = b + dz * k } }
   const away = Math.hypot(x, z); w.far = away >= EDGE - 1; if (away > EDGE) { x *= EDGE / away; z *= EDGE / away }
   w.x = x; w.z = z; const floor = ground(x, z)
   if (w.air) {

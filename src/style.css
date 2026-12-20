@@ -287,6 +287,21 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
   .sheet .shut { position: absolute; z-index: 1; right: calc(var(--edge) - 12px); top: 8px; width: 44px; height: 44px; display: grid; place-items: center; }
 }
 
+/* A daytime sky: a lighter shadow with long fades, only behind the text */
+.ui .shade.soft { opacity: 0; background:
+  radial-gradient(440px 62% at 0 50%, rgba(0, 0, 0, 0.56) 24%, rgba(0, 0, 0, 0.504) 39.2%, rgba(0, 0, 0, 0.364) 54.4%, rgba(0, 0, 0, 0.196) 69.6%, rgba(0, 0, 0, 0.056) 84.8%, transparent 100%),
+  radial-gradient(620px 82% at 100% 47%, rgba(0, 0, 0, 0.6) 34%, rgba(0, 0, 0, 0.54) 47.2%, rgba(0, 0, 0, 0.39) 60.4%, rgba(0, 0, 0, 0.21) 73.6%, rgba(0, 0, 0, 0.06) 86.8%, transparent 100%),
+  linear-gradient(180deg, rgba(0, 0, 0, 0.46) 3%, rgba(0, 0, 0, 0.414) 7.2%, rgba(0, 0, 0, 0.299) 11.4%, rgba(0, 0, 0, 0.161) 15.6%, rgba(0, 0, 0, 0.046) 19.8%, transparent 24%),
+  linear-gradient(0deg, rgba(0, 0, 0, 0.78) 9%, rgba(0, 0, 0, 0.702) 14.8%, rgba(0, 0, 0, 0.507) 20.6%, rgba(0, 0, 0, 0.273) 26.4%, rgba(0, 0, 0, 0.078) 32.2%, transparent 38%); }
+.ui[data-bright] .shade { opacity: 0; }
+.ui[data-bright] .shade.soft { opacity: 1; }
+.ui[data-bright] { --soft: #e4e2de; }
+.ui[data-bright] :is(.tabs a, .phases button, .views button, .goal button, .credit, .track time) { color: #f1f0ed; }
+.ui[data-bright] :is(.views, .goal) button[aria-pressed='true'] { color: #ffcf85; }
+@media (max-width: 819px) {
+  .ui .shade.soft { background: linear-gradient(180deg, rgba(0, 0, 0, 0.5) 7%, rgba(0, 0, 0, 0.45) 11.0%, rgba(0, 0, 0, 0.325) 15.0%, rgba(0, 0, 0, 0.175) 19.0%, rgba(0, 0, 0, 0.05) 23.0%, transparent 27%), linear-gradient(0deg, rgba(0, 0, 0, 0.66) 13%, rgba(0, 0, 0, 0.594) 19.6%, rgba(0, 0, 0, 0.429) 26.2%, rgba(0, 0, 0, 0.231) 32.8%, rgba(0, 0, 0, 0.066) 39.4%, transparent 46%); }
+}
+
 /* The app's opening, introduction and offer */
 .splash { position: fixed; inset: 0; z-index: 20; background: #000; overflow: hidden; }
 .splash svg { position: absolute; left: 50%; top: 46%; width: 120px; height: 120px; margin: -60px; overflow: visible; fill: var(--text); }

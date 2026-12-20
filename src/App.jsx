@@ -201,8 +201,8 @@ export default function App() {
         ))}
       </div>
 
-      <div className="ui" ref={ui} data-hidden={hidden || !!welcome} data-tab={tab} data-walk={(tab === 'launch' && walk.on) || undefined} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden || covered}>
-        <div className="shade" />
+      <div className="ui" ref={ui} data-hidden={hidden || !!welcome} data-tab={tab} data-walk={(tab === 'launch' && walk.on) || undefined} data-bright={(tab === 'launch' && flight === 'ready' && mission.bright) || undefined} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden || covered}>
+        <div className="shade" /><div className="shade soft" />
         <header>
           <h1 className="logo">
             <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="15" cy="17" r="12.500" fill="none" stroke="currentColor" opacity=".75" /><circle cx="24.500" cy="8" r="3" fill="currentColor" /></svg>

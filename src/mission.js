@@ -9,7 +9,7 @@ const PHASES = (to) => [
 export const PLACES = [['moon', 'Moon', 'the Moon'], ['mars', 'Mars', 'Mars']]
 export const VIEWS = [['auto', 'Director'], ['inside', 'Astronaut'], ['follow', 'Follow'], ['onboard', 'On board'], ['ground', 'Ground'], ['crowd', 'Crowd'], ['map', 'Map']]
 
-export const mission = { to: 'moon', phases: PHASES('moon'), plan: null, s: 0, T: -12, playing: false, real: false, view: 'auto', yaw: 0, pitch: 0, zoom: 1, total: 1, parts: [], seek: 0 }
+export const mission = { to: 'moon', phases: PHASES('moon'), plan: null, s: 0, T: -12, playing: false, real: false, view: 'auto', yaw: 0, pitch: 0, zoom: 1, total: 1, parts: [], seek: 0, bright: false }
 if (typeof window !== 'undefined') window.__mission = mission
 
 export function script(m, to) {

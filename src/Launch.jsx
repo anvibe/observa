@@ -363,6 +363,7 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
     const nearMoon = w.onMoon ? Math.exp(-(len(sub(w.base, w.moon)) - plan.dest.R) / 600) : 0, nearEarth = shore ? 1 : w.onMoon ? 0 : Math.exp(-(len(w.base) - RE) / 3000)
     k.fill.color.set(thin ? '#dcbd9f' : '#9db8e0').multiplyScalar(low2); k.fill.groundColor.set(thin ? '#b59072' : w.onMoon ? '#8c8981' : '#7f9cc4'); k.fill.intensity = 0.22 + lit * (0.9 * nearEarth + 0.5 * nearMoon); const night = shore && lit < 0.1
     const kind = shore ? (night ? 'space' : 'day') : w.onMoon ? (nearMoon > 0.4 ? (thin ? (high < 60 ? 'mars' : 'moon') : 'moon') : 'space') : alt < 22 ? 'day' : alt < 3000 ? 'high' : 'space'
+    mission.bright = lit > 0.35 && L.shot !== 'map' && L.shot !== 'inside' && (shore || (kind === 'day' ? alt < 14 : kind === 'mars' && high < 14)) // a daytime sky behind the text
     k.near.environment = k.env(kind); k.near.environmentIntensity = night ? 0.6 : kind === 'space' ? 2.5 : 0.25 + 0.75 * lit; k.near.environmentRotation.setFromQuaternion(v.q.setFromUnitVectors(v.a.set(0, 1, 0), set3(v.b, over)))
     const flame = (o, base, axis, f, joined) => { set3(o.position, rel(add(base, axis, -14 * M))); o.intensity = f * (joined ? 26000 : thin ? 2600 : 5000) * (0.9 + 0.1 * Math.sin(time * 47)) }
     flame(k.glow, w.joined ? w.bBase : w.base, w.ship.axis, w.ship.fire * (alt > 60 ? 0.06 : 1), w.joined); if (w.booster) flame(k.glow2, w.bBase, w.booster.axis, w.booster.fire, false); else k.glow2.intensity = 0

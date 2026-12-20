@@ -270,7 +270,7 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
     const z = mul(look, -1), x = unit(cross(L.up, z)), y = cross(z, x), small = !tv && size.width < 820
     basis(camera, x, y, z); camera.position.set(0, 0, 0); camera.fov = L.fov
     const reach = len(rel(w.base)); camera.near = L.crowd ? L.near : walk.on ? 0.12 : clamp(reach * 0.02, 0.3, 40); camera.far = Math.max(150000, reach * 2)
-    camera.setViewOffset(size.width, size.height, 0, size.height * (tv ? 0 : small ? (walk.on ? 0.08 : 0.16) : 0.03), size.width, size.height); camera.aspect = size.width / size.height; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+    camera.setViewOffset(size.width, size.height, 0, size.height * (tv ? 0 : small ? (walk.on ? 0.08 : 0.11) : 0.03), size.width, size.height); camera.aspect = size.width / size.height; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
     k.lensFar.quaternion.copy(camera.quaternion); k.lensFar.fov = L.fov; k.lensFar.aspect = camera.aspect; k.lensFar.view = camera.view; k.lensFar.updateProjectionMatrix(); k.lensFar.updateMatrixWorld()
 
     // Bodies
@@ -499,10 +499,27 @@ function Pad({ g }) {
   </div>
 }
 
+// On phones everything that is not needed at a glance lives here, behind the three dots
+function Sheet({ groups, numbers, onClose }) {
+  const first = useRef(null)
+  useEffect(() => { first.current?.focus({ preventScroll: true }) }, [])
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Flight options" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+        <button ref={first} className="shut" aria-label="Close" onClick={onClose}>{ICONS.close}</button>
+        {groups.map(([name, items]) => <section key={name} aria-label={name}><h3>{name}</h3><div>{items.map(([label, run, on, off]) => <button key={label} aria-pressed={on} disabled={off} onClick={() => { run(); onClose() }}>{label}</button>)}</div></section>)}
+        <p>{numbers}</p>
+        {CREDIT}
+      </div>
+    </div>
+  )
+}
+const CREDIT = <p className="credit">A simulation, not a SpaceX product. Launch area: <a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless</a> by EOX, with modified Copernicus Sentinel data 2016</p>
+
 export function LaunchUI({ ready, failed, refresh }) {
-  const { plan, T } = mission
+  const { plan, T } = mission, [menu, setMenu] = useState(false)
   const goal = <div className="goal" role="group" aria-label="Destination">{PLACES.map(([id, name]) => <button key={id} aria-pressed={mission.to === id} onClick={() => { flyTo(id); refresh() }}>{name}</button>)}</div>
-  if (failed || !ready || !plan) return <section className="title" aria-live="polite">{goal}<h2>Flight to {goalName()}</h2><p>{failed ? 'The flight could not be prepared. Reload to try again.' : 'Working out the route'}</p></section>
+  if (failed || !ready || !plan) return <section className="title idle" aria-live="polite">{goal}<h2>Flight to {goalName()}</h2><p>{failed ? 'The flight could not be prepared. Reload to try again.' : 'Working out the route'}</p></section>
   const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined && mission.view !== 'inside', idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
   const date = plan.to === 'mars' ? whenYear : when, { v, speed, alt, tank, name: height, pace } = figures(plan, T, w, back), r = rate(), atS = (mission.s / mission.total) * 100
   const act = (f) => () => { f(); refresh() }
@@ -510,16 +527,22 @@ export function LaunchUI({ ready, failed, refresh }) {
   const tale = !walking ? null : earth ? ['On Earth', plan.to === 'mars' ? `Florida, ${call} minutes later` : 'Florida is watching you live'] : walk.phase === 'out' ? ['Opening the door', `${Math.round(walk.lift)} metres above the ground`] : walk.phase === 'lift' ? ['Going down', 'The crew lift lowers you to the ground'] : !free ? ['First steps', `Your weight here is ${Math.round(pull / 0.0981)}% of normal`]
     : walk.planting ? ['Planting the flag', plan.to === 'mars' ? 'The air is thin, so it barely moves' : 'A rod holds it open, as there is no wind'] : walk.far ? ['As far as it is safe', 'Your air is enough for the way back'] : [`Walking on ${world}`, null]
   const shore = mission.view === 'crowd' && T < m.catch + 60 ? (T < -1 ? 'NASA Causeway, 10 km from the pad' : T < 30 ? 'The sound takes 30 seconds to get here' : null) : null
-  const noGround = T > m.catch + 60 && T < m.final - 60
+  const noGround = T > m.catch + 60 && T < m.final - 60, landed = walking || (done && !mission.playing) || (done && walk.been)
+  const views = walking ? [['follow', 'Follow'], ['inside', 'Astronaut'], ['earth', 'Crowd on Earth']].map(([id, name]) => [name, () => { walk.show = null; walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 }, earth ? id === 'earth' : walk.view === id])
+    : VIEWS.map(([id, name]) => [name, () => { mission.view = id; launchReset() }, mission.view === id, (id === 'ground' || id === 'crowd') && noGround])
+  const phases = mission.phases.map((p) => [p.name, () => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true; startSound() }, p.id === part.phase])
+  const second = walking ? ['See the ship', leaveWalk] : landed ? [over ? 'Fly again' : 'Continue', launchToggle] : [mission.real ? 'Back to short version' : 'Watch in real time', () => { mission.real = !mission.real }, mission.real]
+  const dots = <button className="dots" aria-label="More options" aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}>{ICONS.dots}</button>
+  const groups = [['Camera', views], ...(walking ? [] : [['Jump to', phases], ['Fly to', PLACES.map(([id, name]) => [name, () => flyTo(id), mission.to === id])]]), ['More', [second, ['Reset view', launchReset]]]].map(([name, items]) => [name, items.map(([label, run, ...rest]) => [label, act(run), ...rest])])
   return (
     <>
       <nav className="bodies phases" aria-label="Parts of the flight">
-        {mission.phases.map((p) => <button key={p.id} aria-current={p.id === part.phase || undefined} onClick={act(() => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true; startSound() })}>{p.name}</button>)}
+        {phases.map(([name, run, on]) => <button key={name} aria-current={on || undefined} onClick={act(run)}>{name}</button>)}
       </nav>
-      <section className="title" aria-live="polite">{goal}<h2>{tale ? tale[0] : idle ? `Flight to ${goalName()}` : part.title}</h2><p>{tale ? tale[1] || <><span className="keys">Arrows or WASD to walk, Shift to run<br />Space to jump, E for the flag</span><span className="touch">Use the pad to walk, drag to look around</span></> : idle ? 'Cape Canaveral, ready to launch' : shore || part.text}</p></section>
+      <section className={`title${idle ? ' idle' : ''}`} aria-live="polite">{goal}<h2>{tale ? tale[0] : idle ? `Flight to ${goalName()}` : part.title}</h2><p>{tale ? tale[1] || <><span className="keys">Arrows or WASD to walk, Shift to run<br />Space to jump, E for the flag</span>{walk.steps < 12 && <span className="touch">Use the pad to walk, drag to look around</span>}</> : idle ? 'Cape Canaveral, ready to launch' : shore || part.text}</p></section>
       {caption.until > performance.now() / 1000 && <p className="says"><b>{caption.who}</b>{caption.text}</p>}
       {walking && free && <Pad g={pull} />}
-      <aside className="panel" aria-label="Flight">
+      <aside className={`panel${idle ? ' idle' : ''}`} aria-label="Flight">
         <div className="heading"><h3>{clock(T)}</h3><p>{walking ? 'On foot' : mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${date.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>
         {walking ? <dl>
           <div><dt>Speed</dt><dd>{(walk.pace * 3.6).toFixed(1)} km/h</dd></div>
@@ -532,16 +555,16 @@ export function LaunchUI({ ready, failed, refresh }) {
           <div><dt>Engines</dt><dd>{v.fire ? `${v.n} of ${back || w.joined ? 33 : 6}` : 'Off'}</dd></div>
           <div><dt>Propellant</dt><dd>{Math.round((v.p / tank) * 100)}%</dd></div>
         </dl>}
-        {walking ? <ul className="spots views">{[['follow', 'Follow'], ['inside', 'Astronaut'], ['earth', 'Crowd on Earth']].map(([id, name]) => <li key={id}><button aria-pressed={earth ? id === 'earth' : walk.view === id} onClick={act(() => { walk.show = null; walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 })}><span>{name}</span></button></li>)}</ul> :
-        <ul className="spots views">{VIEWS.map(([id, name]) => <li key={id}><button disabled={(id === 'ground' || id === 'crowd') && noGround} aria-pressed={mission.view === id} onClick={act(() => { mission.view = id; launchReset() })}><span>{name}</span></button></li>)}</ul>}
-        {walking || (done && !mission.playing) || (done && walk.been) ? <div className="actions">
-          {!walking ? <button className="cta" onClick={act(stepOut)}>{walk.been ? 'Walk again' : 'Step outside'}</button> : !free ? <button className="cta" onClick={act(skipRide)}>Skip the ride</button> : <button className="cta" disabled={!!walk.planting} onClick={act(inHand ? plantFlag : takeFlag)}>{inHand ? 'Plant the flag' : 'Take the flag'}</button>}
-          <button className="quiet" onClick={act(walking ? leaveWalk : launchToggle)}>{walking ? 'See the ship' : over ? 'Fly again' : 'Continue'}</button>
-        </div> : <div className="actions">
-          <button className="cta" onClick={act(launchToggle)}>{idle ? 'Launch' : over ? 'Fly again' : mission.playing ? 'Pause' : 'Continue'}</button>
-          <button className="quiet" aria-pressed={mission.real} onClick={act(() => { mission.real = !mission.real })}>{mission.real ? 'Back to short version' : 'Watch in real time'}</button>
-        </div>}
-        <p className="credit">A simulation, not a SpaceX product. Launch area: <a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless</a> by EOX, with modified Copernicus Sentinel data 2016</p>
+        <ul className="spots views">{views.map(([name, run, on, off]) => <li key={name}><button disabled={off} aria-pressed={on} onClick={act(run)}><span>{name}</span></button></li>)}</ul>
+        <div className="actions">
+          {!landed ? <button className="cta" onClick={act(launchToggle)}>{idle ? 'Launch' : over ? 'Fly again' : mission.playing ? 'Pause' : 'Continue'}</button>
+            : !walking ? <button className="cta" onClick={act(stepOut)}>{walk.been ? 'Walk again' : 'Step outside'}</button>
+            : !free ? <button className="cta" onClick={act(skipRide)}>Skip the ride</button>
+            : <button className="cta" disabled={!!walk.planting} onClick={act(inHand ? plantFlag : takeFlag)}>{inHand ? 'Plant the flag' : 'Take the flag'}</button>}
+          <button className="quiet" aria-pressed={second[2]} onClick={act(second[1])}>{second[0]}</button>
+          {dots}
+        </div>
+        {CREDIT}
       </aside>
       <div className="controls">
         <div className="set">
@@ -562,6 +585,7 @@ export function LaunchUI({ ready, failed, refresh }) {
           <button aria-label="Next part" onClick={act(() => { const i = mission.parts.indexOf(part); launchGo(mission.parts[Math.min(mission.parts.length - 1, i + 1)].s) })}>{ICONS.next}</button>
         </div>
       </div>
+      {menu && <Sheet groups={groups} numbers={walking ? `Gravity ${Math.round(pull / 0.0981)}% of Earth. ${num.format(walk.steps)} steps.` : `${v.fire ? `${v.n} of ${back || w.joined ? 33 : 6} engines on` : 'Engines off'}. Propellant ${Math.round((v.p / tank) * 100)}%. ${date.format(plan.t0 + T * 1000)}.`} onClose={() => setMenu(false)} />}
     </>
   )
 }

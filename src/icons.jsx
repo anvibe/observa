@@ -11,5 +11,7 @@ export const ICONS = {
   play: <Icon><path d="M8 6v12l10-6z" fill="currentColor" stroke="none" /></Icon>,
   pause: <Icon><path d="M9 6v12M15 6v12" strokeWidth="2.400" /></Icon>,
   prev: <Icon><path d="m14.500 6-6 6 6 6" /></Icon>,
+  dots: <Icon><g fill="currentColor" stroke="none"><circle cx="5.500" cy="12" r="1.700" /><circle cx="12" cy="12" r="1.700" /><circle cx="18.500" cy="12" r="1.700" /></g></Icon>,
+  close: <Icon><path d="m6.500 6.500 11 11m0-11-11 11" /></Icon>,
   next: <Icon><path d="m9.500 6 6 6-6 6" /></Icon>,
 }

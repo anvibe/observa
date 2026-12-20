@@ -257,3 +257,32 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
 /* iPhones only scroll a list that takes touches itself, not just through its buttons */
 @media (max-width: 819px) { .spots, .views, .bodies.phases, .bodies.feeds { pointer-events: auto; } }
+
+/* Launch on phones: the rocket, the title, two numbers, one button. The rest is behind the dots */
+.dots, .scrim { display: none; }
+@media (max-width: 819px) {
+  .ui[data-tab='launch'] :is(.phases, .views, .set, .quiet, .panel .credit, .track time, .track .when, .panel.idle dl, .title:not(.idle) .goal) { display: none; }
+  .ui[data-tab='launch'][data-walk] .panel dl { display: none; }
+  .ui[data-tab='launch']:not([data-walk]) .title:not(.idle) p { display: none; }
+  .ui[data-tab='launch'] .panel { display: flex; justify-content: space-between; align-items: center; }
+  .ui[data-tab='launch'] .panel dl { order: 1; display: block; border: 0; text-align: right; }
+  .ui[data-tab='launch'] .panel dl div { display: block; border: 0; padding: 1px 0; }
+  .ui[data-tab='launch'] .panel dl div:nth-child(n + 3) { display: none; }
+  .ui[data-tab='launch'] .panel dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui[data-tab='launch'] .actions { margin: 0; gap: 10px; }
+  .ui[data-tab='launch'] .controls { margin-top: 18px; }
+  .ui[data-tab='launch'] .shade { background: linear-gradient(180deg, rgba(0, 0, 0, .8), transparent 20%), linear-gradient(0deg, rgba(0, 0, 0, .92) 12%, rgba(0, 0, 0, .5) 26%, transparent 44%); }
+  .ui[data-walk] .foot { margin-top: 18px; }
+  .says { order: 0; position: static; translate: none; width: fit-content; max-width: none; margin: 0 var(--edge) 14px; text-align: left; padding: 8px 12px 10px; }
+  .dots { display: grid; place-items: center; width: 44px; min-height: 40px; align-self: stretch; background: #151515; color: #fff; }
+  .scrim { display: flex; align-items: flex-end; position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .5); pointer-events: auto; }
+  .sheet { position: relative; width: 100%; max-height: 82%; overflow-y: auto; overscroll-behavior: contain; background: #0b0b0c; border-top: 1px solid var(--line); padding: 22px var(--edge) max(24px, env(safe-area-inset-bottom)); }
+  .sheet h3 { font-size: 12.5px; font-weight: 400; color: var(--soft); }
+  .sheet section { margin-bottom: 14px; }
+  .sheet section > div { display: flex; flex-wrap: wrap; column-gap: 22px; }
+  .sheet section button { padding: 12px 0; font-size: 15px; color: #f1f0ed; }
+  .sheet section button[aria-pressed='true'] { color: var(--amber); }
+  .sheet section button:disabled { opacity: .4; }
+  .sheet p { font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .sheet .shut { position: absolute; z-index: 1; right: calc(var(--edge) - 12px); top: 8px; width: 44px; height: 44px; display: grid; place-items: center; }
+}

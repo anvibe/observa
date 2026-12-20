@@ -5,7 +5,7 @@ import gsap from 'gsap'
 import { BODIES, indexOf } from './bodies.js'
 import { bodyState, latLonToLocal } from './astro.js'
 import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced, resting } from './sim.js'
-import { loadTexture } from './textures.js'
+import { loadTexture, loadWindow, freeWindow, windowAt } from './textures.js'
 import * as S from './shaders.js'
 
 const FOV = 30
@@ -38,6 +38,7 @@ function Body({ id, onError }) {
       uSurface: { value: 0 }, uBody: { value: new THREE.Matrix3() },
     }
     for (const k of Object.keys(MAPS[id])) u[k] = { value: null }
+    if (id === 'moon') { u.uClose = { value: null }; u.uWindow = { value: new THREE.Vector3() } }
     return u
   }, [id])
   const air = useMemo(() => AIR[id] && {
@@ -69,9 +70,31 @@ function Body({ id, onError }) {
     return () => clearTimeout(t)
   }, [])
 
+  // Close to the Moon, phones add the sharp window they are looking at
+  const near = useRef({ at: null, busy: false, retry: 0 }), eye = useMemo(() => new THREE.Vector3(), [])
+  const sharpen = (camera) => {
+    const n = near.current, { uClose, uWindow } = uniforms
+    if (n.busy || performance.now() < n.retry) return
+    if (sim.dist > 4) {
+      if (uClose.value) { freeWindow(uClose.value); uClose.value = null; uWindow.value.z = 0; n.at = null }
+      return
+    }
+    if (sim.dist > 3.4 || !uniforms.uMap.value) return
+    mesh.current.worldToLocal(eye.copy(camera.position)).normalize()
+    const want = windowAt((Math.atan2(eye.z, -eye.x) / (2 * Math.PI) + 1) % 1, 1 - Math.acos(eye.y) / Math.PI, n.at)
+    if (want === n.at) return
+    n.busy = true
+    loadWindow(want).then((t) => {
+      const first = !uClose.value
+      freeWindow(uClose.value); uClose.value = t; n.at = want
+      uWindow.value.set(want.col / 8, 1 - (want.row + 2) / 4, first ? 0 : 1)
+      if (first) gsap.to(uWindow.value, { z: 1, duration: 0.6 })
+    }).catch(() => { n.retry = performance.now() + 5000 }).finally(() => { n.busy = false })
+  }
+
   const m4 = useMemo(() => new THREE.Matrix4(), [])
   const last = useRef(0)
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const active = id === sim.body
     if (active && !started.current) start()
     group.current.visible = active || sim.travelling
@@ -88,6 +111,7 @@ function Body({ id, onError }) {
     }
     uniforms.uTime.value += Math.min(dt, 0.1)
     uniforms.uSurface.value = active ? sim.surface : 0
+    if (id === 'moon' && active && smallScreen()) sharpen(camera)
   })
 
   return (

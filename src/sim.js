@@ -3,7 +3,8 @@ import gsap from 'gsap'
 import { BODIES, indexOf } from './bodies.js'
 
 export const SPACING = 16
-export const MIN_DIST = 1.7, MAX_DIST = 10
+// Any closer and the maps run out of detail, so the ground turns to blur
+export const MIN_DIST = 1.9, MAX_DIST = 10
 
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -34,7 +35,7 @@ const nearestYaw = (yaw) => sim.yaw + Math.atan2(Math.sin(yaw - sim.yaw), Math.c
 export const resetView = () => moveCamera({ yaw: nearestYaw(0), pitch: 0, dist: sim.fit })
 export const zoom = (factor) => moveCamera({ dist: Math.min(MAX_DIST, Math.max(MIN_DIST, sim.dist * factor)) }, 0.6, 'power2.out')
 
-export function lookAt([x, y, z], dist = 1.75) {
+export function lookAt([x, y, z], dist = MIN_DIST) {
   moveCamera({ yaw: nearestYaw(Math.atan2(x, z)), pitch: Math.asin(Math.max(-1, Math.min(1, y))), dist }, 1.8)
 }
 

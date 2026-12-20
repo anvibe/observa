@@ -17,11 +17,13 @@ const AIR = {
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
 const HOME = { x: 0, z: 0, dist: 0.95, yaw: 0.5, pitch: 0.36 }
 
+const NEAREST = 0.45 // closer than this the photo runs out of detail and the ground turns to blur
+
 export const ground = {
   cur: { ...HOME }, aim: { ...HOME }, light: -0.62, playing: false, drift: false, touched: false, since: 0, keys: new Set(), y: 0,
 }
 window.__ground = ground
-export const groundZoom = (f) => { ground.touched = true; ground.aim.dist = clamp(ground.aim.dist * f, 0.09, 3) }
+export const groundZoom = (f) => { ground.touched = true; ground.aim.dist = clamp(ground.aim.dist * f, NEAREST, 3) }
 export const groundReset = () => {
   ground.touched = false
   const turns = Math.round((ground.cur.yaw - HOME.yaw) / (Math.PI * 2)) * Math.PI * 2
@@ -219,7 +221,7 @@ function Land({ data }) {
         if (p.y < data.at(p.x, p.z)) {
           ground.touched = true
           const r = Math.hypot(p.x, p.z), m = r > 0.72 ? 0.72 / r : 1
-          Object.assign(ground.aim, { x: p.x * m, z: p.z * m, dist: Math.max(0.16, ground.aim.dist * 0.6) })
+          Object.assign(ground.aim, { x: p.x * m, z: p.z * m, dist: Math.max(NEAREST, ground.aim.dist * 0.6) })
           return
         }
       }

@@ -32,7 +32,7 @@ void main() {
 `
 
 export const moon = head + /* glsl */ `
-uniform sampler2D uMap, uNormal;
+uniform sampler2D uMap, uNormal, uClose; uniform vec3 uWindow;
 ` + setup + /* glsl */ `
   // Crater relief from laser altimetry, in east / north / up axes
   vec3 up = normalize(uBody * vec3(0., 1., 0.));
@@ -45,6 +45,9 @@ uniform sampler2D uMap, uNormal;
   float ls = rl / (rl + max(dot(R, V), .12)) * 2.;
   float light = mix(rl, ls, .55) * smoothstep(-.035, .09, nl);
   vec3 a = texture2D(uMap, vUv).rgb;
+  // The sharper window over the part in view, faded at its edges
+  vec2 w = vec2(fract(vUv.x - uWindow.x) * 4., (vUv.y - uWindow.y) * 2.), e = min(w, 1. - w);
+  a = mix(a, texture2D(uClose, clamp(w, 0., 1.)).rgb, uWindow.z * smoothstep(0., .08, e.x) * smoothstep(0., .04, e.y));
   a = pow(a, vec3(1.55)) * 1.75;
   float fill = .006 + uSurface * .10 * (.35 + .65 * nv);
   vec3 col = a * (light * 1.12 + fill * (.6 + .4 * dot(R, V)) * vec3(.85, .93, 1.1));

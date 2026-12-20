@@ -48,7 +48,7 @@ function Body({ id, onError }) {
   const material = useShader({ uniforms, vertexShader: S.vertex, fragmentShader: S[id] })
   const airMaterial = useShader({ ...GLOW, uniforms: air || {}, vertexShader: S.vertex, fragmentShader: S.airFragment, side: THREE.BackSide })
 
-  // Start loading when first needed, or in quiet time after the first body is up
+  // Start loading when first needed, or in quiet time after the first body is up. Phones have little graphics memory, so they only load what is opened
   const start = () => {
     if (started.current) return
     started.current = true
@@ -63,6 +63,7 @@ function Body({ id, onError }) {
   }
   useEffect(() => {
     if (id === sim.body) { start(); return }
+    if (smallScreen()) return
     const t = setTimeout(start, 5000 + indexOf(id) * 900)
     return () => clearTimeout(t)
   }, [])
@@ -267,6 +268,16 @@ export function toView(basis, lat, lon) {
   return [0, 1, 2].map((i) => x[i] * p[0] + y[i] * p[1] + z[i] * p[2])
 }
 
+// On phones, hand the graphics memory to the tab in front; the pictures go back up by themselves on the next frame drawn here
+function Rest({ paused }) {
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    if (!paused || !smallScreen()) return
+    scene.traverse((o) => { for (const u of Object.values(o.material?.uniforms ?? {})) if (u.value?.isTexture) u.value.dispose() })
+  }, [paused, scene])
+  return null
+}
+
 export default function Scene({ onError, paused }) {
   return (
     <Canvas flat frameloop={paused ? 'never' : 'always'} dpr={[1, 2]} camera={{ fov: FOV, near: 0.05, far: 400 }}
@@ -274,6 +285,7 @@ export default function Scene({ onError, paused }) {
       fallback={<p className="nogl">OBSERVA needs WebGL to draw the sky. Try another browser, or turn on hardware acceleration.</p>}>
       <color attach="background" args={['#000']} />
       <Rig />
+      <Rest paused={paused} />
       <Stars />
       {BODIES.map((b) => <Body key={b.id} id={b.id} onError={onError} />)}
     </Canvas>

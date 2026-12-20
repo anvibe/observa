@@ -81,15 +81,17 @@ function makeFlag() {
   return g
 }
 
+const CARRY = 0.42, BAR = CARRY + 2.41 + 0.45 // the flag is held this far off the floor; the bar over the lift stays clear of the top of its pole
+
 // A floor with rails on two cables, let down from a beam over the door. Part of the ship, so it uses the ship's own axes; the door faces -X.
 export function makeLift(m) {
   const g = new THREE.Group(), car = new THREE.Group(), floor = std('#6f7378', 0.7, 0.4), rail = std('#e0a040', 0.6, 0.2), X = -5.95
   put(g, block(3.4, 0.26, 0.3, 0.05), m.dark, -5.55, 27.5, -0.95); put(g, block(3.4, 0.26, 0.3, 0.05), m.dark, -5.55, 27.5, 0.95); put(g, block(0.3, 0.2, 2.1, 0.04), m.grey, X, 27.5, 0)
   put(car, block(2.1, DECK, 2.2, 0.03), floor, 0, -DECK / 2, 0)
-  for (const z of [-1.05, 1.05]) { for (const y of [0.55, 1.08]) put(car, new THREE.CylinderGeometry(0.026, 0.026, 2.05, 10).rotateZ(Math.PI / 2), rail, 0, y, z); for (const x of [-1, 0, 1]) put(car, new THREE.CylinderGeometry(0.024, 0.024, 1.1, 10), rail, x, 0.54, z); put(car, new THREE.CylinderGeometry(0.035, 0.035, 2.5, 10), m.grey, 0, 1.2, z) }
-  put(car, new THREE.CylinderGeometry(0.035, 0.035, 2.1, 10).rotateX(Math.PI / 2), m.grey, 0, 2.45, 0); car.position.x = X; g.add(car)
+  for (const z of [-1.05, 1.05]) { for (const y of [0.55, 1.08]) put(car, new THREE.CylinderGeometry(0.026, 0.026, 2.05, 10).rotateZ(Math.PI / 2), rail, 0, y, z); for (const x of [-1, 0, 1]) put(car, new THREE.CylinderGeometry(0.024, 0.024, 1.1, 10), rail, x, 0.54, z); put(car, new THREE.CylinderGeometry(0.035, 0.035, BAR + 0.05, 10), m.grey, 0, (BAR - 0.05) / 2, z) }
+  put(car, new THREE.CylinderGeometry(0.035, 0.035, 2.1, 10).rotateX(Math.PI / 2), m.grey, 0, BAR, 0); car.position.x = X; g.add(car)
   const ropes = [-0.75, 0.75].map((z) => put(g, new THREE.CylinderGeometry(0.014, 0.014, 1, 6).translate(0, -0.5, 0), m.dark, X, 27.4, z))
-  g.set = (high) => { const y = high - FEET; car.position.y = y; for (const r of ropes) r.scale.y = Math.max(0.01, 27.4 - y - 2.45) }
+  g.set = (high) => { const y = high - FEET; car.position.y = y; for (const r of ropes) r.scale.y = Math.max(0.01, 27.4 - y - BAR) }
   g.set(DOOR + FEET); return g
 }
 
@@ -124,9 +126,9 @@ export function makeSurface(mars, ground) {
     const a = w.heading, side = -0.36, held = (x, y, z) => hand.set(w.x + Math.cos(a) * x + Math.sin(a) * z, w.y + y, w.z - Math.sin(a) * x + Math.cos(a) * z)
     if (w.spot) {
       const P = w.flag === 'ground' ? PLANT : w.planting, f = smooth(P / 0.6), push = clamp((P - 0.6) / 1.5, 0, 1), stepDown = (Math.floor(push * 3) + smooth((push * 3) % 1)) / 3, open = smooth((P - 2.1) / 1.1), since = w.flag === 'ground' ? w.t - w.planted + 0.3 : 0
-      held(side, 0.42, 0.3); flag.position.lerpVectors(hand, v.set(w.spot.x, w.spot.y + 0.42 * (1 - Math.min(1, stepDown)), w.spot.z), f); flag.rotation.set(0, w.spot.heading + Math.PI * f, w.flag === 'ground' ? 0 : Math.sin(P * 19) * 0.012 * (push > 0 && push < 1 ? 1 : 0))
+      held(side, CARRY, 0.3); flag.position.lerpVectors(hand, v.set(w.spot.x, w.spot.y + CARRY * (1 - Math.min(1, stepDown)), w.spot.z), f); flag.rotation.set(0, w.spot.heading + Math.PI * f, w.flag === 'ground' ? 0 : Math.sin(P * 19) * 0.012 * (push > 0 && push < 1 ? 1 : 0))
       flag.wave(open, calm || since > 14 ? 0 : Math.sin((P + since) * 3.2) * Math.exp(-since * 0.34), time, mars && !calm ? 1 : 0)
-    } else { held(side, 0.42, 0.3); flag.position.copy(hand); flag.rotation.set(0.05, a, 0); flag.wave(0, 0, time, 0) }
+    } else { held(side, CARRY, 0.3); flag.position.copy(hand); flag.rotation.set(0.05, a, 0); flag.wave(0, 0, time, 0) }
     // Footprints
     const last = w.prints.at(-1); if (last !== drawn) { drawn = last; soles.count = w.prints.length
       w.prints.forEach((s, i) => { const e = 0.3; n.set(ground(s.x - e, s.z) - ground(s.x + e, s.z), 2 * e, ground(s.x, s.z - e) - ground(s.x, s.z + e)).normalize(); o.position.set(s.x, s.y + 0.006, s.z); o.scale.setScalar(1); o.quaternion.setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, s.heading)); o.updateMatrix(); soles.setMatrixAt(i, o.matrix) }); soles.instanceMatrix.needsUpdate = true }

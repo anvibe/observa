@@ -102,7 +102,8 @@ export default function App() {
   // Cinematic mode: fullscreen where the browser allows it, and the interface fades when idle
   const enterCinema = () => {
     setCinema(true)
-    document.documentElement.requestFullscreen?.().catch(() => {})
+    // The iOS app already fills the screen, and asking for web fullscreen there closes the app
+    if (!window.Capacitor?.isNativePlatform?.()) document.documentElement.requestFullscreen?.().catch(() => {})
   }
   const leaveCinema = useCallback(() => {
     setCinema(false)

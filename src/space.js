@@ -153,20 +153,23 @@ export const starFragment = 'varying vec3 vC; void main() { float d = length(gl_
 
 // Engine exhaust: narrow and orange in thick air, wide and faint blue in space
 export const plumeVertex = /* glsl */ `
-varying float vL; varying vec3 vN, vV, vO; uniform float uLen, uStart, uSpread, uTime;
+varying float vL, vOut; varying vec3 vN, vV, vO; uniform float uLen, uStart, uSpread, uTime, uFloor;
 void main() {
   vL = uv.y; float y = vL * vL * .35 + vL * .65, r = uStart + y * uLen * uSpread * (1. - .45 * y); vO = vec3(normal.x, y, normal.z);
   r *= 1. + .03 * sin(uTime * 41. + y * 18.) * y;
-  vec4 w = modelViewMatrix * vec4(normal.x * r, -y * uLen, normal.z * r, 1.);
-  vN = normalize(normalMatrix * vec3(normal.x, uSpread, normal.z)); vV = -w.xyz; gl_Position = projectionMatrix * w;
+  // What would go below the ground turns there and runs out along it
+  float over = max(0., y * uLen - uFloor), out1 = over * .62; vOut = over / uStart; r += out1;
+  vec4 w = modelViewMatrix * vec4(normal.x * r, -min(y * uLen, uFloor) + min(out1 * .10, uStart * .5), normal.z * r, 1.);
+  vN = normalize(normalMatrix * mix(vec3(normal.x, uSpread, normal.z), vec3(0., 1., 0.), smoothstep(0., 1., vOut))); vV = -w.xyz; gl_Position = projectionMatrix * w;
 }`
 export const plumeFragment = /* glsl */ `
-varying float vL; varying vec3 vN, vV, vO; uniform float uFire, uAir, uTime, uCore;
+varying float vL, vOut; varying vec3 vN, vV, vO; uniform float uFire, uAir, uTime, uCore;
 ${noise}
 void main() {
-  float edge = pow(abs(dot(normalize(vN), normalize(vV))), mix(3.2, 1.4, uAir));
+  float edge = pow(abs(dot(normalize(vN), normalize(vV))), mix(3.2, 1.4, uAir)), low = smoothstep(0., 1.5, vOut);
+  edge = mix(edge, .5, low);
   float a = atan(vO.x, vO.z), n = fbm(vec2(a * 2.5, vO.y * 14. - uTime * 9.)) * .6 + fbm(vec2(a * 6., vO.y * 40. - uTime * 22.)) * .4;
-  float fade = pow(1. - vL, mix(3., 1.1, uAir)) * smoothstep(0., .015, vL);
+  float fade = pow(1. - vL, mix(3., 1.1, uAir)) * smoothstep(0., .015, vL) * exp(-vOut * .28);
   float dia = 1. + uAir * uCore * .55 * sin(vO.y * 75.) * exp(-vO.y * 5.);
   vec3 sea = mix(vec3(1., .86, .62), vec3(1., .42, .12), smoothstep(.05, .75, vL)), vac = mix(vec3(.75, .84, 1.), vec3(.30, .42, .85), smoothstep(0., .25, vL));
   vec3 c = mix(vac * .42, sea * 1.5, uAir) * (uCore > .5 ? 1.7 : 1.);
@@ -176,13 +179,13 @@ void main() {
 
 // Smoke and dust: soft lit puffs, placed from the mission clock alone so that time can jump
 export const puffVertex = /* glsl */ `
-attribute vec4 born; attribute vec4 way; varying vec2 vQ; varying float vA, vSeed, vHot, vAge; uniform float uT, uDpr, uKind; uniform vec3 uWind;
+attribute vec4 born; attribute vec4 way; varying vec2 vQ; varying float vA, vSeed, vHot, vAge; uniform float uT, uDpr, uKind, uGlow; uniform vec3 uWind;
 void main() {
   float age = uT - born.w; vec3 p = born.xyz; float size = 0.; vA = 0.; vHot = 0.; vAge = age;
   if (age > 0.) {
     if (uKind < .5) { // rolling out from the pad
       float s = 1. - exp(-age * .22); p += vec3(way.x, 0., way.z) * s; p.y += way.y * pow(age, .8) * .9; p += uWind * age * .8;
-      size = 13. + 32. * s + age * .6; vA = smoothstep(0., .6, age) * (1. - smoothstep(14., 48., age)) * .62; vHot = exp(-age * 1.1) * .9;
+      size = (9. + 36. * s + age * .6) * way.w; p.y = max(p.y, size * .42); vA = smoothstep(0., .35, age) * (1. - smoothstep(14., 48., age)) * .72; vHot = max(exp(-age * 1.9) * .85, uGlow * exp(-dot(p.xz, p.xz) / 2600.) * exp(-p.y * .03)); // lit from inside by the engines
     } else if (uKind < 1.5) { // trail in the sky
       p += way.xyz * (1. - exp(-age * .3)) + uWind * age * .5; size = way.w * (1. + 2.2 * (1. - exp(-age * .12))) ; vA = smoothstep(0., .5, age) * (1. - smoothstep(30., 110., age)) * .42; vHot = exp(-age * 1.6);
     } else { // lunar dust: thrown flat and fast, nothing to slow it
@@ -201,7 +204,7 @@ void main() {
   float n = fbm(vQ * 2.1 + vSeed * 40. + vAge * .02), a = smoothstep(1., .15, r + (n - .45) * 1.1) * vA;
   vec3 N = normalize(vec3(vQ + (n - .5) * 1.2, sqrt(max(1. - r * r, 0.)) + .2)); float l = .5 + .5 * dot(N, uSunV);
   vec3 c = uKind > 1.5 ? uLight * (.4 + l * .6) : uLight * (.42 + .66 * l) * (.84 + n * .3);
-  c = mix(c, vec3(1., .56, .22), vHot * .85);
+  c = mix(c, vec3(1.25, .72, .30) * (.75 + n * .6), vHot * .85);
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`

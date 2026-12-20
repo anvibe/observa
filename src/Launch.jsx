@@ -161,10 +161,11 @@ function lens(plan, w, aspect, ground) {
   return { shot, pos, look: target, up, fov }
 }
 
-function puffs(kind, plan) {
+// kind 0 is smoke along the ground: how many puffs, from when, for how long, how fast and how big
+function puffs(kind, plan, [count, from, span, speed, scale] = []) {
   const born = [], way = []; let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-  if (kind === 0) for (let i = 0; i < 420; i++) {
-    const a = rnd() * 6.283, v = 30 + rnd() * 130; born.push(Math.cos(a) * 6, 6 + rnd() * 5, Math.sin(a) * 6, -2.6 + rnd() * 11); way.push(Math.cos(a) * v, 0.6 + rnd() * 3.2, Math.sin(a) * v, 0)
+  if (kind === 0) for (let i = 0; i < count; i++) {
+    const a = rnd() * 6.283, v = (0.14 + rnd() ** 1.3) * speed; born.push(Math.cos(a) * 6, 3 + rnd() * 5, Math.sin(a) * 6, from + rnd() * span); way.push(Math.cos(a) * v, 0.5 + rnd() * 3, Math.sin(a) * v, scale)
   } else if (kind === 1) {
     let T = 3, last = null
     while (T < 78) {
@@ -176,7 +177,7 @@ function puffs(kind, plan) {
   const g = new THREE.InstancedBufferGeometry(); g.index = new THREE.PlaneGeometry(1, 1).index; g.setAttribute('position', new THREE.PlaneGeometry(1, 1).attributes.position)
   g.setAttribute('born', new THREE.InstancedBufferAttribute(new Float32Array(born), 4)); g.setAttribute('way', new THREE.InstancedBufferAttribute(new Float32Array(way), 4)); g.instanceCount = born.length / 4
   const m = new THREE.ShaderMaterial({ vertexShader: S.puffVertex, fragmentShader: S.puffFragment, transparent: true, depthWrite: false,
-    uniforms: { uT: { value: 0 }, uKind: { value: kind }, uDpr: { value: 1 }, uWind: { value: new THREE.Vector3(2.5, 0, 1.5) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uSunV: { value: new THREE.Vector3() } } })
+    uniforms: { uT: { value: 0 }, uKind: { value: kind }, uGlow: { value: 0 }, uDpr: { value: 1 }, uWind: { value: new THREE.Vector3(2.5, 0, 1.5) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uSunV: { value: new THREE.Vector3() } } })
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; return o
 }
 
@@ -222,7 +223,7 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     const mats = makeMaterials(), ship = makeShip(mats, plan.to), tanker = makeShip(mats, 'tanker'), heat = makeHeat(), booster = makeBooster(mats), pad = makePad(mats), base39 = makeSite(padPhoto, smallScreen()); pad.add(base39)
     const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25
     const fill = new THREE.HemisphereLight('#9db8e0', '#5a4f42', 0.5), glow = new THREE.PointLight('#ffab60', 0, 0, 1.6), glow2 = glow.clone()
-    const cloud = puffs(0, plan), trail = puffs(1, plan), dust = puffs(2, plan); pad.add(cloud, trail)
+    const n = smallScreen() ? 0.7 : 1, cloud = puffs(0, plan, [560 * n, -3.1, 11.5, 165, 1]), steam = puffs(0, plan, [200 * n, plan.marks.catch - 11, 11, 80, 0.6]), trail = puffs(1, plan), dust = puffs(2, plan); pad.add(cloud, steam, trail)
     const soilSide = new THREE.Group(); soilSide.add(dust)
     const lift = makeLift(mats); lift.visible = false; ship.add(lift)
     near.add(ship, heat, heat.wake, tanker, booster, pad, sun, sun.target, fill, glow, glow2, soilSide)
@@ -247,7 +248,7 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
       const keep = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; const t = pm.fromScene(s, 0.01).texture; gl.toneMapping = keep; return t
     })()
     const cabin = makeCabin()
-    return { base39, crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
+    return { base39, crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, steam, trail, dust, soilSide, soil, env, mats,
       free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); base39.free(); this.tv?.dispose(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
   }, [plan, maps, land, stars])
   useEffect(() => () => { k.free(); rumble(0); motor(0) }, [k])
@@ -323,11 +324,13 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     stand(k.ship, w.base, w.ship.axis); k.ship.setLegs(w.legs); k.ship.setDoor(walk.door, walk.inner); k.lift.visible = walk.been; if (walk.been) k.lift.set(walk.lift)
     const thin = k.mars && w.onMoon, high = thin ? Math.max(0, len(sub(w.base, w.moon)) - plan.dest.R) : 0
     const alt = thin ? 34 + high * 0.8 : w.onMoon ? 500 : len(w.base) - RE
-    k.ship.plume.set(w.joined ? 0 : w.ship.fire ? Math.max(w.ship.fire, 0.25) : 0, clamp(w.ship.n / 6, 0.15, 1), alt, time)
+    // Metres from a nozzle down its axis to the ground, when there is ground close by
+    const below = (base, axis, at, centre) => { const d = sub(base, at), up = unit(sub(at, centre)), c = dot(axis, up); return len(d) < 4 && c > 0.3 ? (dot(d, up) / M + 0.2) / c : 1e6 }
+    k.ship.plume.set(w.joined ? 0 : w.ship.fire ? Math.max(w.ship.fire, 0.25) : 0, clamp(w.ship.n / 6, 0.15, 1), alt, time, w.onMoon ? below(w.base, w.ship.axis, plan.siteAt(T), w.moon) : 1e6)
     k.booster.visible = !map && (w.joined || T < mark.catch + 300)
     if (k.booster.visible) {
       stand(k.booster, w.bBase, w.joined ? w.ship.axis : w.booster.axis); const s = w.joined ? w.ship : w.booster
-      k.booster.plume.set(s.fire && Math.max(s.fire, 0.3), s.n / 33, len(w.bBase) - RE, time)
+      k.booster.plume.set(s.fire && Math.max(s.fire, 0.3), s.n / 33, len(w.bBase) - RE, time, below(w.bBase, w.joined ? w.ship.axis : w.booster.axis, pad, [0, 0, 0]))
     }
     const near = smooth((950 - Math.abs(T - mark.refuel)) / 520); k.tanker.visible = near > 0 && !map
     if (k.tanker.visible) { const s = unit(flat(w.up, w.ship.axis)); stand(k.tanker, add(add(w.base, s, -(9.3 + (1 - near) * 420) * M), w.ship.axis, (1 - near) * -260 * M), w.ship.axis) }
@@ -346,11 +349,12 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
       const caught = T > mark.sep, close = caught ? smooth((T - mark.catch + 5) / 4.5) : 1 - smooth((T + 1) / 4)
       k.pad.setArms(caught ? 104 : 112, 0.10 + (1 - close) * 0.75)
       const light = clamp(dot(sun, g.u) * 1.6, 0.05, 1)
-      for (const o of [k.cloud, k.trail]) { const q = o.material.uniforms; q.uT.value = T; q.uLight.value.set(1, 0.97, 0.93).multiplyScalar(light); set3(q.uSunV.value, sun).transformDirection(camera.matrixWorldInverse) }
+      for (const o of [k.cloud, k.steam, k.trail]) { const q = o.material.uniforms; q.uT.value = T; q.uLight.value.set(1, 0.97, 0.93).multiplyScalar(light * (o === k.trail ? 1 : 1.18)); set3(q.uSunV.value, sun).transformDirection(camera.matrixWorldInverse) }
       { const inv = (d) => [dot(d, g.e), dot(d, g.u), -dot(d, g.n)], s = set3(v.a, inv(sun)); k.base39.bake(gl, s, k.pad.still)
         const burning = w.joined ? w.ship.fire : w.booster?.fire || 0, high2 = Math.max(0, (len(w.joined ? w.base : w.bBase) - RE) * 1000)
+        k.cloud.material.uniforms.uGlow.value = k.steam.material.uniforms.uGlow.value = Math.min(1, burning * 1.4) * Math.exp(-high2 / 90) * (0.92 + 0.08 * Math.sin(time * 31))
         k.base39.light(s, set3(v.b, inv(mul(rel(pad), -1))), burning * Math.exp(-high2 / 400), high2) }
-      k.cloud.visible = T > -4 && T < 75; k.trail.visible = T > 2 && T < 190
+      k.cloud.visible = T > -4 && T < 75; k.steam.visible = T > plan.marks.catch - 11 && T < plan.marks.catch + 50; k.trail.visible = T > 2 && T < 190
     }
 
     k.crowd.visible = !!L.crowd

@@ -31,7 +31,6 @@ picture = lambda b: Image.open(io.BytesIO(b)).convert("RGB")
 USGS = "https://planetarymaps.usgs.gov/"
 # file, first byte of data, width, height, degrees per pixel, north edge, scale
 DEM = dict(
-    moon=("mosaic/LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif", 984003, 184320, 61440, 1 / 512, 60, .5),
     mars=("mosaic/Mars/HRSC_MOLA_Blend/Mars_HRSC_MOLA_BlendDEM_Global_200mp_v2.tif", 854272, 106694, 53347, 360 / 106694.46, 90, 1),
     venus=("mosaic/Venus_Magellan_Topography_Global_4641m_v02.tif", 33415, 8192, 4096, 360 / 8192, 90, 1))
 
@@ -81,7 +80,7 @@ def wms(base, layer, p, size, pad=1.0):
         return i, j, picture(fetch(u))
     for i, j, im in io_pool.map(part, [(i, j) for i in range(k) for j in range(k)]): out.paste(im, (i * q, j * q))
     return out
-def umap(body): return f"{USGS}cgi-bin/mapserv?map=/maps/{'earth/moon' if body == 'moon' else f'{body}/{body}'}_simp_cyl.map&"
+def umap(body): return f"{USGS}cgi-bin/mapserv?map=/maps/{body}/{body}_simp_cyl.map&"
 
 def ctx(p, size):
     w, s, e, n = box(p)
@@ -114,9 +113,6 @@ def image(p):
     if b == "earth":
         a = np.asarray(wms("https://tiles.maps.eox.at/wms?", "s2cloudless", p, IMG), np.float32) / 255
         return np.clip(a * 1.12, 0, 1)
-    if b == "moon":
-        g = stretch(fill(gray(wms(umap(b), "KaguyaTC_Ortho", p, IMG))), .5, 99.8, .10, .80)
-        return g[..., None] * np.array([1, .975, .94], np.float32)
     if b == "venus":
         g = stretch(median_filter(fill(gray(wms(umap(b), "MAGELLAN", p, IMG))), 3), .5, 99.7, .05, .95)[..., None]
         return np.clip(np.array([.22, .06, .02]) * (1 - g) + np.array([1.12, .70, .30]) * g, 0, 1) * (.45 + .6 * g)
@@ -145,7 +141,7 @@ def bake(p):
     print(p["id"], f"{lo:.0f}..{hi:.0f} m", f"{time.time() - t:.0f}s", flush=True)
     return p["id"], [round(lo), round(hi)]
 
-places = [p for p in json.load(open(f"{root}/src/places.json")) if not only or p["id"] in only]
+places = [p for p in json.load(open(f"{root}/src/places.json")) if p["body"] != "moon" and (not only or p["id"] in only)]  # the Moon has its own script, moon.py
 def safe(p):
     try: return bake(p)
     except Exception as e: print("FAIL", p["id"], repr(e)[:300], flush=True)

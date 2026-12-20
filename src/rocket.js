@@ -45,15 +45,15 @@ export class Plume extends THREE.Group {
     const g = new THREE.CylinderGeometry(1, 1, 1, 40, 48, true); g.attributes.uv.array.forEach((v, i, a) => { if (i % 2) a[i] = 1 - v })
     this.parts = [0, 1].map((core) => {
       const m = new THREE.ShaderMaterial({ vertexShader: plumeVertex, fragmentShader: plumeFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-        uniforms: { uLen: { value: 1 }, uStart: { value: 1 }, uSpread: { value: 0 }, uTime: { value: 0 }, uFire: { value: 0 }, uAir: { value: 1 }, uCore: { value: core } } })
+        uniforms: { uFloor: { value: 1e6 }, uLen: { value: 1 }, uStart: { value: 1 }, uSpread: { value: 0 }, uTime: { value: 0 }, uFire: { value: 0 }, uAir: { value: 1 }, uCore: { value: core } } })
       const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; this.add(o); return o
     })
   }
-  set(fire, share, altKm, time) { // share: how many of the engines burn
+  set(fire, share, altKm, time, floor = 1e6) { // share: how many of the engines burn; floor: metres down to the ground
     this.visible = fire > 0.01; if (!this.visible) return
     const air = Math.exp(-Math.max(altKm, 0) / 11), r = this.radius * Math.sqrt(0.25 + 0.75 * share), open = 1 - air
     this.parts.forEach((o, core) => { const u = o.material.uniforms
-      u.uAir.value = air; u.uFire.value = Math.min(1, 0.35 + fire * 0.65) * (core ? 1 : 0.75); u.uTime.value = time % 100
+      u.uFloor.value = Math.max(floor, 0.5) - (core ? 0.3 : 0); u.uAir.value = air; u.uFire.value = Math.min(1, 0.35 + fire * 0.65) * (core ? 1 : 0.75); u.uTime.value = time % 100
       u.uStart.value = r * (core ? 0.86 : 1); u.uLen.value = (core ? 0.5 : 1) * r * (24 + 14 * open) * (0.55 + 0.45 * fire); u.uSpread.value = core ? 0.015 + 0.09 * open : 0.02 + 0.36 * open * open })
   }
 }

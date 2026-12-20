@@ -23,8 +23,8 @@ const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'num
 
 const GROUND_CREDIT = {
   earth: <>Imagery: <a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless</a> by EOX, with modified Copernicus Sentinel data 2016<br />Height: Mapzen terrain tiles</>,
-  moon: 'Imagery: JAXA Kaguya. Height: NASA LOLA and Kaguya',
-  mars: 'Imagery: NASA THEMIS and CTX. Height: MOLA and HRSC',
+  moon: 'Imagery: NASA/GSFC/Intuitive Machines. Height: NASA LOLA',
+  mars: 'Imagery: NASA THEMIS and NASA/JPL/MSSS/The Murray Lab. Height: MOLA and HRSC',
   venus: 'Radar imagery and height: NASA Magellan',
 }
 const sunLabel = (v) => (v < -0.8 ? 'Sunrise' : v < -0.25 ? 'Morning' : v <= 0.25 ? 'Midday' : v <= 0.8 ? 'Evening' : 'Sunset')
@@ -253,7 +253,7 @@ export default function App() {
 
         <section className="title" aria-live="polite">
           <h2>{place ? place.name : body.title}</h2>
-          <p>{place ? (landed ? 'Drag to look, scroll to zoom, click to fly there' : 'Loading terrain') : body.subtitle}</p>
+          <p>{place ? (landed ? <><span className="keys">Drag to look, scroll to zoom, click to fly there</span><span className="touch">Drag to look, pinch to zoom, tap to fly there</span></> : 'Loading terrain') : body.subtitle}</p>
         </section>
 
         <aside className="panel" aria-label="Observation">

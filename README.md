@@ -37,12 +37,12 @@ The Sun's surface and the cloud tops of Venus are artistic. "Explore surface" on
 
 Each place is a real elevation model with satellite imagery on top. Low relief is raised, and the panel shows by how much.
 Shadows are calculated from the terrain. The sunlight slider sets a chosen light, not the real time of day.
-To add a place, add it to `src/places.json` and run `scripts/terrain.py` with its id.
+To add a place, add it to `src/places.json` and run `scripts/terrain.py` with its id, or `scripts/moon.py` for the Moon.
 
 | Body | Imagery | Elevation |
 | --- | --- | --- |
 | Earth | Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), contains modified Copernicus Sentinel data 2016 | Mapzen / AWS Terrain Tiles |
-| Moon | JAXA Kaguya Terrain Camera, USGS WMS | LOLA and Kaguya merged, 59 m |
+| Moon | LRO Wide Angle Camera mosaic, 100 m (NASA/GSFC/Intuitive Machines), from the NASA Planetary Data System | LRO LOLA, 118 m |
 | Mars | THEMIS 100 m; Jezero and Gale use CTX (NASA / JPL / MSSS / Caltech Murray Lab / Esri) | HRSC and MOLA blend, 200 m |
 | Venus | Magellan radar | Magellan altimetry, 4.6 km, so shapes are soft |
 

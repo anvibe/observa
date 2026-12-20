@@ -18,7 +18,7 @@ import { starVertex, starFragment } from './space.js'
 import { makeVrGround } from './vrground.js'
 import places from './places.json'
 
-const $ = (id) => document.getElementById(id), AMBER = '#e5a84b', CREDIT = 'Ground: JAXA Kaguya and NASA LOLA. A simulation, not a SpaceX product.', LIMIT = 60, G = 1.62, V = (a) => new THREE.Vector3(...a)
+const $ = (id) => document.getElementById(id), AMBER = '#e5a84b', CREDIT = 'Ground: NASA/GSFC/Intuitive Machines and NASA LOLA. A simulation, not a SpaceX product.', LIMIT = 60, G = 1.62, V = (a) => new THREE.Vector3(...a)
 const gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
 gl.setPixelRatio(Math.min(devicePixelRatio, 1.75)); gl.setSize(innerWidth, innerHeight); document.body.prepend(gl.domElement)
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.25

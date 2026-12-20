@@ -58,6 +58,15 @@ export class Plume extends THREE.Group {
   }
 }
 
+// What you see through the open door: a small airlock, lit from above
+function doorway() {
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 400 }), x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 400)
+  g.addColorStop(0, '#b99a70'); g.addColorStop(0.6, '#6d5a43'); g.addColorStop(1, '#2d2620'); x.fillStyle = g; x.fillRect(0, 0, 256, 400)
+  x.fillStyle = 'rgba(20,18,16,.55)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(62, 46); x.lineTo(62, 330); x.lineTo(0, 400); x.moveTo(256, 0); x.lineTo(194, 46); x.lineTo(194, 330); x.lineTo(256, 400); x.fill()
+  x.strokeStyle = 'rgba(20,18,16,.8)'; x.lineWidth = 5; x.beginPath(); x.roundRect(84, 92, 88, 232, 26); x.stroke(); x.fillStyle = '#ffe2b0'; x.fillRect(84, 52, 88, 9); x.strokeRect(2, 2, 252, 396)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+
 export function makeShip(m, kind = 'moon') { // moon, mars or tanker
   const g = new THREE.Group(), nose = [], lands = kind !== 'tanker'
   for (let i = 0; i <= 30; i++) { const t = i / 30; nose.push(new THREE.Vector2(4.5 * Math.sqrt(Math.max(0, 1 - t ** 1.9)), 34 + t * 18)) }
@@ -71,17 +80,24 @@ export function makeShip(m, kind = 'moon') { // moon, mars or tanker
     const aft = [[4.1, 3], [8.6, 3.4], [8.6, 8.5], [4.1, 15]], fore = [[3.2, 38.5], [6.6, 38.8], [6.4, 42], [2.6, 46.5]], both = (p, t) => [flap(p, t), flap(p.map(([z, y]) => [-z, y]).reverse(), t)]
     g.add(join([new THREE.CylinderGeometry(4.6, 4.6, 32, 48, 1, true, 0, Math.PI).translate(0, 18, 0), new THREE.LatheGeometry(shell, 48, 0, Math.PI), ...both(aft, 0.5).map((q) => q.translate(0.12, 0, 0)), ...both(fore, 0.4).map((q) => q.translate(0.12, 0, 0))], m.tile), join([...both(aft, 0.44), ...both(fore, 0.34)].map((q) => q.translate(-0.16, 0, 0)), m.steel))
   }
-  if (lands) g.add(join([box(0.2, 3.4, 2.6, 4.48, 24.5, 0).rotateY(2.4), ...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => box(0.16, 0.9, 0.62, 3.83, 0, 0).rotateZ(0.16).rotateY(a + (kind === 'mars' ? Math.PI : 0)).translate(0, 41.2, 0))], m.dark))
+  if (lands) g.add(join([...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => box(0.16, 0.9, 0.62, 3.83, 0, 0).rotateZ(0.16).rotateY(a + (kind === 'mars' ? Math.PI : 0)).translate(0, 41.2, 0))], m.dark))
+  if (lands) { // the crew door, on the side between two legs
+    const curve = (r, w, h, y) => new THREE.CylinderGeometry(r, r, h, 16, 1, true, -Math.PI / 2 - w / 2, w).translate(0, y, 0)
+    const lit = new THREE.Mesh(curve(4.525, 0.46, 3.2, 24.4), new THREE.MeshBasicMaterial({ map: doorway() })); lit.visible = false
+    g.door = new THREE.Group(); g.door.add(join([curve(4.6, 0.48, 3.4, 24.5)], m.dark), join([curve(4.615, 0.4, 3.0, 24.5)], m.grey)); g.add(lit, g.door)
+    g.setDoor = (k) => { g.door.rotation.y = k * 0.5; lit.visible = k > 0 }
+  }
   const eng = bells([[3, 1.15, 0.8], [3, 2.9, 1.25, 0.5]], 1.5, m.bell); eng.position.y = 2.6; g.add(join([cyl(4.1, 4.1, 0.2, 2.3)], m.dark), eng)
   // Legs fold against the skirt and swing out
   g.legs = []
   for (let i = 0; i < 4; i++) {
     const hold = new THREE.Group(), leg = new THREE.Group(); hold.rotation.y = -(i / 4) * Math.PI * 2 - Math.PI / 4
-    leg.position.set(4.4, 9, 0); leg.add(join([beam(V(0, 0, 0), V(0, -9.2, 0), 0.55), cyl(1.15, 1.25, 0.35, -9.6, 20)], m.grey))
-    const strut = join([beam(V(0, 0, 0), V(0, -1, 0), 0.3)], m.dark); hold.add(leg, strut); hold.leg = leg; hold.strut = strut; g.legs.push(hold); if (lands) g.add(hold)
+    leg.position.set(4.4, 9, 0); leg.add(join([beam(V(0, 0, 0), V(0, -9.3, 0), 0.55)], m.grey)); const foot = join([cyl(1.0, 1.25, 0.3, -0.33, 28), new THREE.SphereGeometry(0.42, 20, 12)], m.grey)
+    const strut = join([beam(V(0, 0, 0), V(0, -1, 0), 0.3)], m.dark); hold.add(leg, strut, foot); hold.foot = foot; hold.leg = leg; hold.strut = strut; g.legs.push(hold); if (lands) g.add(hold)
   }
-  g.setLegs = (k) => g.legs.forEach(({ leg, strut }) => {
-    leg.rotation.z = k * 0.42; leg.scale.y = 0.72 + k * 0.62
+  g.setLegs = (k) => g.legs.forEach(({ leg, strut, foot }) => {
+    leg.rotation.z = k * 0.42; leg.scale.y = 0.72 + k * 0.7956 // long enough to reach 4.2 m below the base
+    foot.position.set(4.4 + Math.sin(k * 0.42) * 9.3 * leg.scale.y, 9 - Math.cos(k * 0.42) * 9.3 * leg.scale.y, 0)
     const b = V(4.4 + Math.sin(k * 0.42) * 6.2 * leg.scale.y * 0.8, 9 - Math.cos(k * 0.42) * 6.2 * leg.scale.y * 0.8, 0), a = V(4.4, 4, 0), d = b.sub(a)
     strut.position.copy(a); strut.scale.y = d.length(); strut.quaternion.setFromUnitVectors(V(0, -1, 0), d.normalize()); strut.visible = k > 0.02
   })

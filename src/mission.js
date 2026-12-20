@@ -1,5 +1,6 @@
 // The show: which part of the flight is on screen, how fast time runs, and from where we watch.
 import { findWindow, planFlight } from './flight.js'
+import { walk, resetWalk, leaveWalk } from './walk.js'
 
 const PHASES = (to) => [
   { id: 'launch', name: 'Launch' }, { id: 'return', name: 'Booster' }, { id: 'orbit', name: 'Orbit' }, { id: 'depart', name: 'Departure' },
@@ -40,7 +41,7 @@ export function script(m, to) {
     P(m.descent - 25, m.descent + 16, 22, 'landing', 'flip', 'Flip and burn', 'The thin air cannot slow it any further'),
     P(m.descent + 16, m.final + 8, 18, 'landing', 'onboard', 'Final approach', 'Turning upright'),
     P(m.final + 8, m.land + 7, m.land - m.final - 10, 'landing', 'touchdown', 'Touchdown', 'Less than one metre per second at the end'),
-    P(m.land + 7, m.land + 60, 26, 'landing', 'landed', 'On Mars', ''),
+    P(m.land + 7, m.land + 60, 14, 'landing', 'landed', 'On Mars', ''),
   ]
   return [...start,
     P(m.departed + 60000, m.brake - 16000, 15, 'cruise', 'map', `Coasting for ${Math.round((m.brake - m.departed) / 43200) / 2} days`, 'Aiming at where the Moon will be'),
@@ -50,7 +51,7 @@ export function script(m, to) {
     P(m.descent - 25, m.final - 30, 25, 'landing', 'chase', 'Powered descent', 'Steered with the method Apollo used'),
     P(m.final - 30, m.final + 14, 16, 'landing', 'onboard', 'Final approach', 'Turning upright'),
     P(m.final + 14, m.land + 7, 42, 'landing', 'touchdown', 'Touchdown', 'Less than one metre per second at the end'),
-    P(m.land + 7, m.land + 60, 26, 'landing', 'landed', 'On the Moon', ''),
+    P(m.land + 7, m.land + 60, 14, 'landing', 'landed', 'On the Moon', ''),
   ]
 }
 
@@ -66,11 +67,11 @@ export function prepare() {
   mission.parts.at(-1).text = plan.site.name + (to === 'mars' ? `. A call home takes ${call} min` : ', on real terrain')
   mission.total = s; mission.plan = plan; jump(0)
 }
-export function flyTo(to) { if (to !== mission.to) Object.assign(mission, { to, plan: null, playing: false, view: mission.view === 'map' ? 'auto' : mission.view, yaw: 0, pitch: 0, zoom: 1 }) }
+export function flyTo(to) { if (to === mission.to) return; resetWalk(); Object.assign(mission, { to, plan: null, playing: false, view: mission.view === 'map' ? 'auto' : mission.view, yaw: 0, pitch: 0, zoom: 1 }) }
 export const partAt = (s) => { let p = mission.parts[0]; for (const x of mission.parts) if (x.s <= s + 1e-6) p = x; return p }
 export function timeAt(s) { const p = partAt(s), f = Math.min(1, Math.max(0, (s - p.s) / p.dur)); return p.T0 + (p.T1 - p.T0) * (p.ease ? (p.ease > 1 ? f ** p.ease : 1 - (1 - f) ** (1 / p.ease)) : f) }
 export function showAt(T) { const p = mission.parts.find((x) => T <= x.T1) || mission.parts.at(-1), f = Math.min(1, Math.max(0, (T - p.T0) / (p.T1 - p.T0))); return p.s + p.dur * (p.ease ? (p.ease > 1 ? f ** (1 / p.ease) : 1 - (1 - f) ** p.ease) : f) }
-export function jump(s) { mission.s = Math.min(mission.total, Math.max(0, s)); mission.T = timeAt(mission.s); mission.seek++ }
+export function jump(s) { mission.s = Math.min(mission.total, Math.max(0, s)); mission.T = timeAt(mission.s); mission.seek++; if (walk.on) leaveWalk(); if (walk.been && mission.plan && mission.T < mission.plan.marks.land) resetWalk() }
 export function advance(dt) {
   if (!mission.playing) return
   if (mission.real) { mission.T = Math.min(mission.T + dt, mission.parts.at(-1).T1); mission.s = showAt(mission.T) }

@@ -57,6 +57,23 @@ body:has(.ui[data-hidden='true']), body:has(.ui[data-hidden='true']) canvas { cu
 .skymarks .way.on::before { background: var(--amber); }
 .skymarks .way.on span { color: var(--amber); top: -22px; }
 
+/* On foot */
+.foot, .touch { display: none; }
+.ui[data-walk] .shade { opacity: .6; }
+.stick { width: 118px; height: 118px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .28); display: grid; place-items: center; touch-action: none; pointer-events: auto; }
+.stick i { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .78); }
+.hop { width: 74px; height: 74px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .28); font-size: 13px; touch-action: none; }
+.hop:active { background: rgba(229, 168, 75, .5); }
+@media (pointer: coarse), (max-width: 819px) {
+  .foot { display: flex; justify-content: space-between; align-items: center; position: absolute; left: 104px; right: 280px; bottom: 170px; pointer-events: none; }
+  .keys { display: none; } .touch { display: inline; }
+}
+@media (max-width: 819px) {
+  .ui[data-walk] :is(.controls, .phases, .credit, dl, .goal) { display: none; }
+  .ui[data-walk] .foot { order: 3; position: static; margin: 22px var(--edge) 10px; }
+  .ui[data-walk] .shade { background: linear-gradient(180deg, rgba(0, 0, 0, .8), transparent 18%), linear-gradient(0deg, rgba(0, 0, 0, .75) 20%, transparent 46%); }
+}
+
 /* Tonight */
 .bodies .faint { opacity: .42; }
 .bodies .faint[aria-current], .bodies .faint:hover { opacity: .8; }

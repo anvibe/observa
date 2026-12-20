@@ -9,7 +9,8 @@ import { FEEDS } from './feeds.js'
 import GroundStage, { ground, groundZoom, groundReset, exaggeration } from './Ground.jsx'
 import { useTonight, TonightStage, TonightUI } from './Tonight.jsx'
 import { TARGETS } from './night.js'
-import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo } from './Launch.jsx'
+import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo, walkKey } from './Launch.jsx'
+import { walk, leaveWalk } from './walk.js'
 import { mission } from './mission.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
 
@@ -117,6 +118,7 @@ export default function App() {
     let t, x, y
     const hide = () => { setHidden(true); if (ui.current?.contains(document.activeElement)) document.activeElement.blur() }
     const wake = (e) => {
+      if (e?.type === 'keydown' && walk.on) return // walking keeps the view clean
       if (e?.type === 'pointermove') { // ignore the jitter browsers send without real movement
         const still = x !== undefined && Math.hypot(e.clientX - x, e.clientY - y) < 4
         if (still) return
@@ -135,8 +137,9 @@ export default function App() {
     const key = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target.matches?.('input[type=text]')) return
+      if (tab === 'launch' && walkKey(e)) return
       const onControl = e.target.closest?.('button, a, input')
-      if (e.key === 'Escape') { if (cinema) leaveCinema(); else if (tab === 'tonight') tonight.setPicking(false); else if (onGround) leaveGround(); else if (tab === 'observe' && sim.surfaceMode) toggleSurface(false) }
+      if (e.key === 'Escape') { if (cinema) leaveCinema(); else if (tab === 'launch') { if (walk.on) leaveWalk() } else if (tab === 'tonight') tonight.setPicking(false); else if (onGround) leaveGround(); else if (tab === 'observe' && sim.surfaceMode) toggleSurface(false) }
       else if (tab === 'tonight') {
         if (tonight.picking) return
         if (e.key === ' ' && !onControl) { e.preventDefault(); tonight.toggle() }
@@ -190,7 +193,7 @@ export default function App() {
         ))}
       </div>
 
-      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
+      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-walk={(tab === 'launch' && walk.on) || undefined} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
         <div className="shade" />
         <header>
           <h1 className="logo">

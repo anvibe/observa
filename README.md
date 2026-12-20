@@ -15,6 +15,7 @@ A digital observatory: the Sun, Earth, the Moon, Mars and Venus, lit and turned 
 - `src/bodies.js`: text, timeline ranges and landmarks
 - `src/Ground.jsx`, `src/places.json`: the 3D terrain you can fly over
 - `src/flight.js`: the flight to the Moon, calculated; `src/mars.js`: the way to Mars; `src/mission.js`: its timeline; `src/Launch.jsx`, `src/rocket.js`, `src/space.js`: how it looks
+- `src/walk.js`: the ride down, walking and the flag; `src/astronaut.js`: the astronaut, lift, flag and stones
 - `src/night.js`, `src/Tonight.jsx`: what is visible tonight, and the sky view
 - `src/feeds.js`, `src/Live.jsx`: live satellite photographs and the time-lapse
 - `scripts/terrain.py`: how elevation and imagery became `public/terrain`
@@ -61,6 +62,8 @@ Rocket figures are rounded public ones for a Starship-size vehicle. Simplified: 
 `scripts/launch.py` bakes the launch area imagery (Sentinel-2 cloudless by EOX, with modified Copernicus Sentinel data 2016).
 For Mars the app searches every launch day and trip length for the next real window, which opens about every 26 months. The ship is then steered through a thin-air entry to Jezero or Gale crater.
 Simplified on the way to Mars: one refuelling, only the Sun, Earth and Mars pull on the ship, steady air without wind or storms, and rolling manoeuvres during entry are left out.
+After landing the door opens and the crew lift goes down. On foot: arrows or WASD to walk, Shift to run, Space to jump, E to plant or take the flag, Escape to go back to the ship. Touch screens get a thumb pad.
+Jumps use the real gravity of the Moon or Mars, and feet follow the real terrain up to 1 km from the ship. The stones and footprints are invented, and walking is faster than in a real suit.
 The cabin in the Astronaut view is imagined.
 This project is not connected to SpaceX.
 

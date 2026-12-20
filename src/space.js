@@ -208,9 +208,17 @@ void main() {
 
 // The Moon's real surface around the landing spot
 export const soilVertex = /* glsl */ `
-varying vec2 vUv; varying vec3 vP, vW; void main() { vUv = uv; vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+#include <common>
+#include <shadowmap_pars_vertex>
+varying vec2 vUv; varying vec3 vP, vW; void main() { vUv = uv; vP = position; vec4 worldPosition = modelMatrix * vec4(position, 1.), mvPosition = viewMatrix * worldPosition; vW = worldPosition.xyz;
+  #include <shadowmap_vertex>
+  gl_Position = projectionMatrix * mvPosition; }`
 export const soilFragment = /* glsl */ `
-varying vec2 vUv; varying vec3 vP, vW; uniform sampler2D uMap, uNormal, uHeight; uniform vec3 uSunL, uEye, uShip, uGlow, uAir; uniform float uTop, uM, uFade; uniform vec2 uSpot;
+#include <common>
+#include <packing>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+varying vec2 vUv; varying vec3 vP, vW; uniform sampler2D uMap, uNormal, uHeight; uniform vec3 uSunL, uEye, uShip, uGlow, uAir; uniform float uTop, uM, uFade, uGain; uniform vec2 uSpot;
 ${noise}
 // Small craters and grain, finer than the survey can see
 float relief(vec2 p) {
@@ -235,7 +243,11 @@ void main() {
   // Shadow of the ship: the distance between the ray to the Sun and the hull
   vec3 p = vec3(m.x, (vP.y - uShip.y) * uM, m.y) - vec3(uShip.x, 0., uShip.z); float run = dot(uSunL.xz, uSunL.xz), t = max(-dot(p.xz, uSunL.xz) / max(run, 1e-4), 0.);
   vec2 off = p.xz + uSunL.xz * t; float y = p.y + uSunL.y * t, hull = smoothstep(4.6, 4.1, length(off)) * step(3., y) * smoothstep(53., 46., y) * step(.01, t);
-  lit *= 1. - hull * .97;
+  float shade = 1.;
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  shade = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
+#endif
+  lit *= min(1. - hull * .97, .03 + .97 * shade);
   float nl = max(dot(n, uSunL), 0.), dusty = nl / (nl + max(dot(n, V), .15)) * 1.5; nl = mix(nl, dusty, .45);
   vec3 a = texture2D(uMap, vUv).rgb; a = mix(a, a * (.8 + .4 * fbm(m * .35)), k);
 #ifdef MARS
@@ -246,7 +258,7 @@ void main() {
 #else
   vec3 col = a * (vec3(1.12, 1.1, 1.05) * nl * lit + .006); float g = length(p) ; col += a * uGlow * 1200. / (g * g + 400.);
   float edge = max(abs(vP.x), abs(vP.z));
-  gl_FragColor = vec4(1. - exp(-col * mix(2.3, 1.25, smoothstep(.12, .6, uSunL.y))), uFade * (1. - smoothstep(.9, .995, edge)));
+  gl_FragColor = vec4(1. - exp(-col * uGain * mix(2.3, 1.25, smoothstep(.12, .6, uSunL.y))), uFade * (1. - smoothstep(.9, .995, edge)));
 #endif
   #include <colorspace_fragment>
 }`

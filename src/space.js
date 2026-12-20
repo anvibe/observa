@@ -153,27 +153,29 @@ export const starFragment = 'varying vec3 vC; void main() { float d = length(gl_
 
 // Engine exhaust: narrow and orange in thick air, wide and faint blue in space
 export const plumeVertex = /* glsl */ `
-varying float vL, vOut; varying vec3 vN, vV, vO; uniform float uLen, uStart, uSpread, uTime, uFloor;
+varying float vL, vOut, vUp; varying vec3 vN, vV, vO; uniform float uLen, uStart, uSpread, uTime, uFloor;
 void main() {
   vL = uv.y; float y = vL * vL * .35 + vL * .65, r = uStart + y * uLen * uSpread * (1. - .45 * y); vO = vec3(normal.x, y, normal.z);
   r *= 1. + .03 * sin(uTime * 41. + y * 18.) * y;
   // What would go below the ground turns there and runs out along it
-  float over = max(0., y * uLen - uFloor), out1 = over * .62; vOut = over / uStart; r += out1;
+  float over = max(0., y * uLen - uFloor), out1 = over * .62; vOut = over / uStart; vUp = max(0., uFloor - y * uLen); r += out1;
   vec4 w = modelViewMatrix * vec4(normal.x * r, -min(y * uLen, uFloor) + min(out1 * .10, uStart * .5), normal.z * r, 1.);
   vN = normalize(normalMatrix * mix(vec3(normal.x, uSpread, normal.z), vec3(0., 1., 0.), smoothstep(0., 1., vOut))); vV = -w.xyz; gl_Position = projectionMatrix * w;
 }`
 export const plumeFragment = /* glsl */ `
-varying float vL, vOut; varying vec3 vN, vV, vO; uniform float uFire, uAir, uTime, uCore;
+varying float vL, vOut, vUp; varying vec3 vN, vV, vO; uniform float uFire, uAir, uTime, uCore, uThrough;
 ${noise}
 void main() {
   float edge = pow(abs(dot(normalize(vN), normalize(vV))), mix(3.2, 1.4, uAir)), low = smoothstep(0., 1.5, vOut);
   edge = mix(edge, .5, low);
   float a = atan(vO.x, vO.z), n = fbm(vec2(a * 2.5, vO.y * 14. - uTime * 9.)) * .6 + fbm(vec2(a * 6., vO.y * 40. - uTime * 22.)) * .4;
-  float fade = pow(1. - vL, mix(3., 1.1, uAir)) * smoothstep(0., .015, vL) * exp(-vOut * .28);
+  float fade = pow(max(0., 1. - vL), mix(3., 1.1, uAir)) * smoothstep(0., .015, vL) * exp(-vOut * .55);
   float dia = 1. + uAir * uCore * .55 * sin(vO.y * 75.) * exp(-vO.y * 5.);
   vec3 sea = mix(vec3(1., .86, .62), vec3(1., .42, .12), smoothstep(.05, .75, vL)), vac = mix(vec3(.75, .84, 1.), vec3(.30, .42, .85), smoothstep(0., .25, vL));
   vec3 c = mix(vac * .42, sea * 1.5, uAir) * (uCore > .5 ? 1.7 : 1.);
-  gl_FragColor = vec4(c * edge * fade * dia * mix(1., .45 + n * 1.2, uAir * .8 + .1) * uFire, 1.);
+  c *= edge * fade * dia * mix(1., .45 + n * 1.2, uAir * .8 + .1) * uFire;
+  if (uThrough > 0.) c *= uThrough * (1. - smoothstep(28., 44., vUp)) * exp(-vOut * .8);
+  gl_FragColor = vec4(c, min(1., max(c.r, c.b)) * uAir * .9); // in thick air the fire also covers what is behind it, or daylight washes it out
   #include <colorspace_fragment>
 }`
 

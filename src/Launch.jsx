@@ -330,7 +330,8 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     k.booster.visible = !map && (w.joined || T < mark.catch + 300)
     if (k.booster.visible) {
       stand(k.booster, w.bBase, w.joined ? w.ship.axis : w.booster.axis); const s = w.joined ? w.ship : w.booster
-      k.booster.plume.set(s.fire && Math.max(s.fire, 0.3), s.n / 33, len(w.bBase) - RE, time, below(w.bBase, w.joined ? w.ship.axis : w.booster.axis, pad, [0, 0, 0]))
+      const smoky = w.joined ? smooth((T + 1.5) / 2) : smooth((T - mark.catch + 5) / 2.5), under = dot(L.pos, unit(pad)) < dot(w.bBase, unit(pad)) + 6 * M // from above, the hull is in the way
+      k.booster.plume.set(s.fire && Math.max(s.fire, 0.3), s.n / 33, len(w.bBase) - RE, time, below(w.bBase, w.joined ? w.ship.axis : w.booster.axis, pad, [0, 0, 0]), under ? smoky : 0)
     }
     const near = smooth((950 - Math.abs(T - mark.refuel)) / 520); k.tanker.visible = near > 0 && !map
     if (k.tanker.visible) { const s = unit(flat(w.up, w.ship.axis)); stand(k.tanker, add(add(w.base, s, -(9.3 + (1 - near) * 420) * M), w.ship.axis, (1 - near) * -260 * M), w.ship.axis) }

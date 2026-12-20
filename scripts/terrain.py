@@ -1,7 +1,7 @@
 """Bakes real elevation and imagery around each place in src/places.json.
 Usage: python terrain.py PROJECT_DIR CACHE_DIR [id ...]   (needs numpy pillow scipy requests)
 Writes public/terrain/ID.webp (picture), ID.png (16-bit height in R and G) and src/terrain.json."""
-import sys, io, os, json, math, hashlib, time
+import sys, io, os, glob, json, math, hashlib, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, requests
 from PIL import Image
@@ -83,19 +83,20 @@ def wms(base, layer, p, size, pad=1.0):
 def umap(body): return f"{USGS}cgi-bin/mapserv?map=/maps/{body}/{body}_simp_cyl.map&"
 
 def ctx(p, size):
-    w, s, e, n = box(p)
-    k = size // 2048
-    out = Image.new("RGB", (size, size))
-    info = json.loads(fetch("https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer?f=json"))
-    ti = info["tileInfo"]; ox, oy = ti["origin"]["x"], ti["origin"]["y"]; ts = ti["rows"]
-    sr = info["spatialReference"]; assert str(sr.get("latestWkid", sr.get("wkid"))) in ("104971", "104905"), sr
-    lod = min((l for l in ti["lods"]), key=lambda l: abs(l["resolution"] - (n - s) / size)); res = lod["resolution"]; z = lod["level"]
-    x0, y0 = (w - ox) / res, (oy - n) / res; x1, y1 = (e - ox) / res, (oy - s) / res
-    tx, ty = range(int(x0) // ts, int(x1) // ts + 1), range(int(y0) // ts, int(y1) // ts + 1)
-    big = Image.new("RGB", (len(tx) * ts, len(ty) * ts))
-    def t(a): return a, picture(fetch(f"https://astro.arcgis.com/arcgis/rest/services/OnMars/CTX1/MapServer/tile/{z}/{ty[a[1]]}/{tx[a[0]]}"))
-    for (i, j), im in io_pool.map(t, [(i, j) for i in range(len(tx)) for j in range(len(ty))]): big.paste(im, (i * ts, j * ts))
-    return big.crop([round(v) for v in (x0 - tx[0] * ts, y0 - ty[0] * ts, x1 - tx[0] * ts, y1 - ty[0] * ts)]).resize((size, size), Image.LANCZOS)
+    """Parts cut from Caltech's CTX mosaic (murray-lab.caltech.edu/CTX), in CACHE_DIR/ctx: NAME.npy with its edges in NAME.json."""
+    w, s, e, n = box(p); lon = w + (np.arange(size) + .5) / size * (e - w); lat = n - (np.arange(size) + .5) / size * (n - s)
+    out = np.zeros((size, size), np.float32)
+    for f in sorted(glob.glob(f"{cache}/ctx/*.json")):
+        c = json.load(open(f))
+        if c["w"] > w or c["e"] < e or c["n"] < s or c["s"] > n: continue
+        a = np.load(f[:-4] + "npy", mmap_mode="r"); H, W = a.shape
+        rows = np.where((lat < c["n"]) & (lat >= c["s"]))[0]
+        x = (w - c["w"]) / (c["e"] - c["w"]) * W, (e - c["w"]) / (c["e"] - c["w"]) * W
+        y = [(c["n"] - v) / (c["n"] - c["s"]) * H for v in (n - rows[0] / size * (n - s), n - (rows[-1] + 1) / size * (n - s))]
+        y = max(0, y[0]), min(H, y[1])
+        out[rows] = np.asarray(Image.fromarray(np.asarray(a)).resize((size, len(rows)), Image.LANCZOS, box=(x[0], y[0], x[1], y[1])), np.float32)
+    assert (out > 0).mean() > .9, "CTX parts missing for " + p["id"]
+    return Image.fromarray(out.round().astype(np.uint8))
 
 def stretch(g, lo=1, hi=99.5, a=.06, b=.86):
     v = g[g > 4]; l, h = np.percentile(v, [lo, hi])

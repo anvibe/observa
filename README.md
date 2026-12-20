@@ -43,7 +43,7 @@ To add a place, add it to `src/places.json` and run `scripts/terrain.py` with it
 | --- | --- | --- |
 | Earth | Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), contains modified Copernicus Sentinel data 2016 | Mapzen / AWS Terrain Tiles |
 | Moon | LRO Wide Angle Camera mosaic, 100 m (NASA/GSFC/Intuitive Machines), from the NASA Planetary Data System | LRO LOLA, 118 m |
-| Mars | THEMIS 100 m; Jezero and Gale use CTX (NASA / JPL / MSSS / Caltech Murray Lab / Esri) | HRSC and MOLA blend, 200 m |
+| Mars | THEMIS 100 m; Jezero and Gale use CTX (NASA / JPL / MSSS / The Murray Lab) | HRSC and MOLA blend, 200 m |
 | Venus | Magellan radar | Magellan altimetry, 4.6 km, so shapes are soft |
 
 ## Tonight

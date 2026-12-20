@@ -3,7 +3,8 @@ import Scene, { toView } from './Scene.jsx'
 import { BODIES, indexOf, offsetLabel } from './bodies.js'
 import { bodyState } from './astro.js'
 import { sim, simDate, travel, zoom, resetView, setSurface, lookAt, rangeOf, moveCamera } from './sim.js'
-import { setSound, tune } from './sound.js'
+import { chooseSound, soundOn, tune } from './sound.js'
+import { wakeVoice } from './narrator.js'
 import { ICONS } from './icons.jsx'
 import { FEEDS } from './feeds.js'
 import GroundStage, { ground, groundZoom, groundReset, exaggeration } from './Ground.jsx'
@@ -34,7 +35,7 @@ export default function App() {
   const [surface, setSurfaceState] = useState(false)
   const [spot, setSpot] = useState(null)
   const [landed, setLanded] = useState(false) // terrain is on screen
-  const [sound, setSoundOn] = useState(false)
+  const sound = soundOn()
   const [cinema, setCinema] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState(null)
@@ -207,8 +208,8 @@ export default function App() {
             <a href="#launch" aria-current={tab === 'launch' ? 'page' : undefined}>Launch</a>
           </nav>
           <div className="tools">
-            <button aria-label="Ambient sound" aria-pressed={sound} title="Ambient sound"
-              onClick={() => { setSound(!sound, body.note); setSoundOn(!sound) }}>{sound ? ICONS.sound : ICONS.mute}</button>
+            <button aria-label="Sound" aria-pressed={sound} title="Sound"
+              onClick={() => { chooseSound(!sound, body.note); if (!sound) wakeVoice(); tick((n) => n + 1) }}>{sound ? ICONS.sound : ICONS.mute}</button>
             <button aria-label="Cinematic mode" aria-pressed={cinema} title="Cinematic mode (F)"
               onClick={cinema ? leaveCinema : enterCinema}>{ICONS.full}</button>
           </div>

@@ -251,4 +251,7 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
   .bodies.feeds button { flex: none; width: 68px; }
   .bodies.feeds button::before { left: 18px; }
 }
+.says { position: absolute; left: 50%; bottom: 172px; translate: -50% 0; width: max-content; max-width: min(460px, 40vw); text-align: center; font-size: 15px; line-height: 1.45; color: #fff; background: rgb(0 0 0 / .58); padding: 9px 16px 11px; pointer-events: none; }
+.says b { display: block; font-size: 11.5px; font-weight: 400; color: rgb(255 255 255 / .72); margin-bottom: 4px; }
+@media (max-width: 819px) { .says { top: 104px; bottom: auto; max-width: 84vw; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }

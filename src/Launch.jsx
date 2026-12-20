@@ -15,7 +15,8 @@ import { loadTexture } from './textures.js'
 import { loadGround } from './Ground.jsx'
 import { loadStars, bvTint } from './Tonight.jsx'
 import places from './places.json'
-import { rumble } from './sound.js'
+import { rumble, flightSound } from './sound.js'
+import { narrate, hush, wakeVoice, caption } from './narrator.js'
 import { reduced } from './sim.js'
 import { ICONS } from './icons.jsx'
 
@@ -365,6 +366,8 @@ function Flight({ plan, maps, land, stars, labels }) {
     })
     rumble(walk.on ? (walk.phase === 'lift' ? 0.12 : 0) : shore && mission.playing ? heard(plan, T) : mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' || L.shot === 'inside' ? 0.7 : 0.15 + 0.85 * thick) + w.heat * 0.6 + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
 
+    narrate()
+
     // Names on the map
     for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base], ['sun', plan.sunAt?.(T)]]) {
       const n = labels.current[id]; if (!n) continue; if (!p) { n.style.visibility = 'hidden'; continue }
@@ -393,7 +396,7 @@ function Flight({ plan, maps, land, stars, labels }) {
 const footZoom = (f) => { walk.zoom = clamp(walk.zoom * f, walk.view === 'inside' ? 0.5 : 0.45, walk.view === 'inside' ? 1.4 : 6) }
 export function stepOut() {
   const plan = mission.plan; if (!plan || walk.on) return
-  if (mission.s < mission.total) jump(mission.total); mission.playing = false
+  if (mission.s < mission.total) jump(mission.total); mission.playing = false; startSound()
   startWalk(doorWay(plan, worldAt(plan, mission.T)), mission.view === 'inside' ? 'inside' : 'follow'); document.activeElement?.blur?.()
 }
 // Keys while on foot; true when the key was used
@@ -410,7 +413,8 @@ export function walkKey(e) {
 
 export const launchZoom = (f) => { if (walk.on) return footZoom(f); mission.zoom = clamp(mission.zoom * f, 0.3, 4) }
 export const launchReset = () => walk.on ? Object.assign(walk, { yaw: walk.heading, pitch: 0.16, zoom: 1 }) : Object.assign(mission, { yaw: 0, pitch: 0, zoom: 1 })
-export const launchToggle = () => { if (!mission.plan) return; if (walk.on) leaveWalk(); if (!mission.playing && mission.s >= mission.total - 0.01) jump(0); mission.playing = !mission.playing }
+export const launchToggle = () => { if (!mission.plan) return; if (walk.on) leaveWalk(); if (!mission.playing && mission.s >= mission.total - 0.01) jump(0); mission.playing = !mission.playing; if (mission.playing) startSound() }
+const startSound = () => { if (flightSound()) wakeVoice() }
 export const launchGo = (s) => { jump(s); launchReset() }
 
 export function LaunchStage({ onReady, onFail }) {
@@ -429,7 +433,7 @@ export function LaunchStage({ onReady, onFail }) {
       setData({ plan: mission.plan, maps, land, stars }); onReady(true)
     }
     start().catch((e) => { console.error(e); if (!dead) onFail() })
-    return () => { dead = true; mission.playing = false; onReady(false); rumble(0); maps.forEach((t) => t.dispose()); land?.dispose() }
+    return () => { dead = true; mission.playing = false; hush(); onReady(false); rumble(0); maps.forEach((t) => t.dispose()); land?.dispose() }
   }, [])
   return (
     <>
@@ -487,9 +491,10 @@ export function LaunchUI({ ready, failed, refresh }) {
   return (
     <>
       <nav className="bodies phases" aria-label="Parts of the flight">
-        {mission.phases.map((p) => <button key={p.id} aria-current={p.id === part.phase || undefined} onClick={act(() => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true })}>{p.name}</button>)}
+        {mission.phases.map((p) => <button key={p.id} aria-current={p.id === part.phase || undefined} onClick={act(() => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true; startSound() })}>{p.name}</button>)}
       </nav>
       <section className="title" aria-live="polite">{goal}<h2>{tale ? tale[0] : idle ? `Flight to ${goalName()}` : part.title}</h2><p>{tale ? tale[1] || <><span className="keys">Arrows or WASD to walk, Shift to run<br />Space to jump, E for the flag</span><span className="touch">Use the pad to walk, drag to look around</span></> : idle ? 'Cape Canaveral, ready to launch' : shore || part.text}</p></section>
+      {caption.until > performance.now() / 1000 && <p className="says"><b>{caption.who}</b>{caption.text}</p>}
       {walking && free && <Pad g={pull} />}
       <aside className="panel" aria-label="Flight">
         <div className="heading"><h3>{clock(T)}</h3><p>{walking ? 'On foot' : mission.playing && r > 1.5 ? `Time ×${num.format(r > 100 ? Math.round(r / 10) * 10 : r)}` : idle ? `Window: ${date.format(plan.t0)}` : mission.playing ? 'Real time' : 'Paused'}</p></div>

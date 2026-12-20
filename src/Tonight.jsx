@@ -267,7 +267,7 @@ function Sky({ tonight, stars, labels }) {
 }
 
 let starData
-export const loadStars = () => (starData ??= fetch('/sky/stars.json').then((r) => { if (!r.ok) throw new Error('stars'); return r.json() }).then((d) => ({
+export const loadStars = () => (starData ??= fetch(`${import.meta.env.BASE_URL}sky/stars.json`).then((r) => { if (!r.ok) throw new Error('stars'); return r.json() }).then((d) => ({
   ...d, named: d.stars.filter((s) => s[4]).map(([ra, dec, , , name]) => { const a = (ra * Math.PI) / 180, b = (dec * Math.PI) / 180; return { name, eq: [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)] } }),
 })).catch((e) => { starData = null; throw e }))
 
@@ -352,7 +352,7 @@ export function TonightUI({ tonight, onObserve }) {
       <nav className="bodies" aria-label="Choose what to look for">
         {sights.map((s) => (
           <button key={s.id} className={s.visible ? undefined : 'faint'} aria-current={s.id === sel || undefined} onClick={() => tonight.select(s.id)}>
-            <img src={`/thumbs/${s.id}.webp`} width="30" height="30" alt="" />{s.name}{!s.visible && <i className="sr">, not visible tonight</i>}
+            <img src={`${import.meta.env.BASE_URL}thumbs/${s.id}.webp`} width="30" height="30" alt="" />{s.name}{!s.visible && <i className="sr">, not visible tonight</i>}
           </button>
         ))}
       </nav>

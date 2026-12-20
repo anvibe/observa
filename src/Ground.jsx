@@ -43,8 +43,8 @@ const bitmap = async (url, options) => {
 
 export async function loadGround(place, exact = false) {
   const [hb, ib] = await Promise.all([
-    bitmap(`/terrain/${place.id}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
-    bitmap(`/terrain/${place.id}.webp`, { imageOrientation: 'flipY' }),
+    bitmap(`${import.meta.env.BASE_URL}terrain/${place.id}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
+    bitmap(`${import.meta.env.BASE_URL}terrain/${place.id}.webp`, { imageOrientation: 'flipY' }),
   ])
   const n = hb.width
   const ctx = Object.assign(document.createElement('canvas'), { width: n, height: n }).getContext('2d', { willReadFrequently: true })

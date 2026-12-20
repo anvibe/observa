@@ -51,7 +51,7 @@ A body counts as visible if it is high enough while the sky is dark enough for i
 
 | Data | Source |
 | --- | --- |
-| Stars and constellation lines | d3-celestial, © 2015 Olaf Frohn (BSD 3-Clause) |
+| Stars and constellation lines | d3-celestial, © 2015 Olaf Frohn (BSD 3-Clause, full text in `public/licenses.txt`) |
 | Cities | GeoNames (CC BY 4.0) |
 | Positions and times | Astronomy Engine |
 

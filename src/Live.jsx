@@ -200,7 +200,7 @@ export function LiveUI({ live, onObserve }) {
       <nav className="bodies feeds" aria-label="Choose a live view">
         {FEEDS.map((f) => (
           <button key={f.id} aria-current={f.id === feed.id || undefined} onClick={() => live.select(f.id)}>
-            <img src={`/thumbs/live-${f.id}.webp`} width="30" height="30" alt="" />{f.name}
+            <img src={`${import.meta.env.BASE_URL}thumbs/live-${f.id}.webp`} width="30" height="30" alt="" />{f.name}
           </button>
         ))}
       </nav>

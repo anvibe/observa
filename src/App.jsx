@@ -218,7 +218,7 @@ export default function App() {
         <nav className="bodies" aria-label="Choose a body">
           {BODIES.map((b) => (
             <button key={b.id} aria-current={b.id === bodyId || undefined} onClick={() => go(b.id)}>
-              <img src={`/thumbs/${b.id}.webp`} width="30" height="30" alt="" />{b.name}
+              <img src={`${import.meta.env.BASE_URL}thumbs/${b.id}.webp`} width="30" height="30" alt="" />{b.name}
             </button>
           ))}
         </nav>

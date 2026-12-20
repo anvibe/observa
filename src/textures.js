@@ -6,7 +6,7 @@ const cache = new Map()
 
 export function loadTexture(name, { data = false } = {}) {
   if (!cache.has(name)) {
-    const p = loader.loadAsync(`/textures/${name}.webp`).then((bitmap) => {
+    const p = loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}.webp`).then((bitmap) => {
       const t = new THREE.Texture(bitmap)
       t.flipY = false
       t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace

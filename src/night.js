@@ -87,7 +87,7 @@ export function direction(alt, az) {
 
 // City search works on a list that ships with the app
 let list
-export const loadCities = () => (list ??= fetch('/sky/cities.json').then((r) => { if (!r.ok) throw new Error('cities'); return r.json() }).catch((e) => { list = null; throw e }))
+export const loadCities = () => (list ??= fetch(`${import.meta.env.BASE_URL}sky/cities.json`).then((r) => { if (!r.ok) throw new Error('cities'); return r.json() }).catch((e) => { list = null; throw e }))
 const PLAIN = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i', æ: 'ae', œ: 'oe', ß: 'ss', þ: 'th', '’': "'", '‘': "'" }
 export const fold = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[øłđðıæœßþ’‘]/g, (c) => PLAIN[c]).trim()
 const asPlace = (data, c) => ({ name: c[0], country: c[1], lat: c[2], lon: c[3], tz: data.zones[c[4]] })

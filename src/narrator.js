@@ -17,6 +17,7 @@ export function cast(list) {
   return { host: all[0], control: all[1] || all[0], crew: all[2] || all[0] }
 }
 let live = null
+const short = (l) => !!l && l.text.length < 6 // the numbers of the countdown never wait for each other
 function stop() { const was = live; live = null; if (was || speech?.speaking) speech?.cancel(); st.busy = 0; st.now = null; duck(false); radio(false) }
 function speak(line) {
   stop(); const len = speakFor(line.text); st.now = line; st.busy = clock() + len; Object.assign(caption, { who: NAMES[line.who], text: line.text, until: clock() + len + 1.1 })
@@ -47,7 +48,7 @@ export function narrate() {
   if (st.was && !playing && !over) { const k = st.lines.indexOf(st.now || st.wait); if (k >= 0) st.i = k; stop(); st.wait = null; caption.until = 0 } // said again from the start when the flight goes on
   st.was = playing
   if (playing) {
-    while (st.i < st.lines.length && st.lines[st.i].s <= s) { st.wait = st.lines[st.i++]; st.late = clock() + 1.6 }
+    while (st.i < st.lines.length && st.lines[st.i].s <= s) { st.wait = st.lines[st.i++]; st.late = clock() + (short(st.wait) || short(st.now) ? 0 : 1.6) }
     while (st.j < st.fx.length && st.fx[st.j].s <= s) { const f = st.fx[st.j++]; if (!(f.near && mission.view === 'crowd')) effect(f.fx, mission.view === 'crowd' ? 1 : 0.5) }
   }
   if (live && !soundOn()) stop()

@@ -68,6 +68,8 @@ The cabin in the Astronaut view is imagined.
 The Crowd view stands on the NASA Causeway, a real viewing place about 10 km from the pad across the Banana River. Engine sound arrives about 30 seconds late, as it would there. It is open from the countdown until just after the booster is caught. The people, the shore and the OBSERVA flag are invented.
 The flight has live commentary by a presenter, mission control and the crew, with captions. The words are invented, but times, heights and durations in them come from the calculated flight. The browser's own voices speak them, so they sound different on each device; without English voices only the captions appear.
 When the flag first goes up on the Moon you hear Neil Armstrong himself, recorded there in 1969 (NASA, public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga), converted to MP3).
+
+While he speaks, the picture cuts to the crowd in Florida, watching the astronaut live on a giant screen. When the words end they go wild, with fireworks. On Mars the words take minutes to reach home, so the cut says how many. Walking brings you back, and "Crowd on Earth" shows the shore again at any time. It is night or day there according to the real landing time. The party is invented.
 Music, engines, radio and cheers are generated in the browser. Pressing Launch turns the sound on unless you have used the sound button yourself.
 This project is not connected to SpaceX.
 

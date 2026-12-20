@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { walk, startWalk, stepWalk, skipRide, jumpUp, plantFlag, takeFlag, leaveWalk, resetWalk, groundUnder, stones, blocks, DOOR, FEET } from '../src/walk.js'
+import { walk, startWalk, stepWalk, skipRide, jumpUp, plantFlag, takeFlag, leaveWalk, resetWalk, groundUnder, stones, blocks, onEarth, now, DOOR, FEET } from '../src/walk.js'
 
 const flat = () => 0, run = (s, world = {}, each) => { for (let t = 0; t < s; t += 1 / 60) { stepWalk(1 / 60, { g: 1.62, ground: flat, solid: [], ...world }); each?.() } }
 const ready = (out = 0.7) => { resetWalk(); startWalk(out); skipRide() }
@@ -46,4 +46,10 @@ test('feet follow the drawn triangles', () => {
   const seg = 8, n = seg + 1, pos = new Float32Array(n * n * 3); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) pos.set([(i / seg) * 2 - 1, ((i * 7 + j * 3) % 5) * 0.01, (j / seg) * 2 - 1], (j * n + i) * 3)
   const at = groundUnder(pos, seg, 1000, 0, 0), y = (i, j) => (pos[(j * n + i) * 3 + 1] - pos[(4 * n + 4) * 3 + 1]) * 1000
   assert.ok(Math.abs(at(0, 0)) < 1e-6); assert.ok(Math.abs(at(250, 500) - y(5, 6)) < 1e-3); assert.ok(Math.abs(at(125, 125) - (y(5, 4) + y(4, 5)) / 2) < 1e-3, 'middle of the shared edge')
+})
+test('the picture cuts to Earth and comes back', () => {
+  resetWalk(); startWalk(0); skipRide(); walk.view = 'follow'; assert.equal(onEarth(), false)
+  walk.show = { cut: now() + 5, end: Infinity }; assert.equal(onEarth(), false, 'not before its time'); walk.show.cut = now() - 1; assert.equal(onEarth(), true)
+  walk.keys.add('KeyW'); run(0.1); walk.keys.clear(); assert.equal(onEarth(), false, 'walking brings you back')
+  walk.view = 'earth'; assert.equal(onEarth(), true); leaveWalk(); assert.equal(onEarth(), false); walk.view = 'follow'; resetWalk()
 })

@@ -42,11 +42,11 @@ function onFoot() {
   if (now === 'free') { st.wait = { who: 'crew', text: `My boots are on ${goal}!` }; effect('clap') }
   if (now === 'out' && before === '') st.quoted = walk.flag === 'ground'
   if (now === 'flag' && before) {
-    const up = { who: 'host', text: 'The flag is up! What a day. What a view!' }
-    if (st.quoted) st.wait = up
-    else { st.wait = mars ? { who: 'crew', text: 'From the blue planet to the red one. Hello, Mars.' } : { who: 'crew', name: 'Neil Armstrong, 1969', clip: ARMSTRONG, text: 'That’s one small step for [a] man, one giant leap for mankind.' }; st.after = up; st.quoted = true }
+    if (st.quoted) st.wait = { who: 'host', text: 'The flag is up! What a day. What a view!' }
+    else { st.wait = mars ? { who: 'crew', text: 'From the blue planet to the red one. Hello, Mars.' } : { who: 'crew', name: 'Neil Armstrong, 1969', clip: ARMSTRONG, text: 'That’s one small step for [a] man, one giant leap for mankind.' }; st.quoted = true; st.cut = !mars
+      const call = Math.round(Math.hypot(...mission.plan.moon(mission.plan.marks.land)) / 299792.458 / 60); st.after = { who: 'host', wild: true, text: mars ? `${call} minutes later, the words reach home. The whole Earth is going crazy!` : 'Listen to that! The whole Earth is going crazy!' } }
   }
-  if (now !== 'flag') st.after = null
+  if (now !== 'flag') { st.after = null; walk.show = null }
 }
 
 export function narrate() {
@@ -63,7 +63,11 @@ export function narrate() {
   if ((live || clip) && !soundOn()) stop()
   onFoot()
   if (walk.on && mission.to === 'moon') loadClip(ARMSTRONG)
-  if (st.after && !st.wait && clock() > st.busy) { st.wait = st.after; st.after = null; effect('cheer') }
-  if (st.wait && (clock() > st.busy || clock() > st.late)) { const l = st.wait; st.wait = null; speak(l) }
+  if (st.after && !st.wait && clock() > st.busy) { st.wait = st.after; st.after = null; walk.wild = clock(); walk.show = { cut: clock(), end: clock() + 12 }; effect('party', 1) } // the words are out: Earth goes wild
+  if (walk.show && clock() > walk.show.end) walk.show = null
+  if (st.wait && (clock() > st.busy || clock() > st.late)) {
+    const l = st.wait; st.wait = null; speak(l)
+    if (st.cut && l.clip) { st.cut = false; walk.show = { cut: clock() + (clip ? 3.9 : 2), end: Infinity } } // half of the sentence on the Moon, half among the people listening
+  }
   score(playing || walk.on || over ? moodAt(plan, mission.T, partAt(s).phase, over) : 'still')
 }

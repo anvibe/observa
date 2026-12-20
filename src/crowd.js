@@ -35,8 +35,8 @@ const V = (a) => new THREE.Vector3(...a), UP = new THREE.Vector3(0, 1, 0)
 const SKIN = ['#f0c8a4', '#e0ac82', '#c98d62', '#a56c45', '#7a4b30', '#57351f'], HAIR = ['#1c1512', '#3a2618', '#6b4526', '#a67c45', '#d0b07a', '#8d8a86']
 const SHIRT = ['#e9e6df', '#27415f', '#b7402f', '#5c7f95', '#d9a441', '#41624a', '#2a2b2f', '#c98b9b', '#8fb3c4', '#7a3f4f', '#dedac9', '#d66f3c'], LEGS = ['#2d3b52', '#4a4f57', '#9c8a6b', '#6f7f8c', '#22242a', '#b9ad95']
 
-function person(rnd, pose, out, at) {
-  const pick = (list) => list[Math.floor(rnd() * list.length)], skin = pick(SKIN), hair = pick(HAIR), shirt = pick(SHIRT), trousers = pick(LEGS), shorts = rnd() < 0.5, long = rnd() < 0.4, cap = rnd() < 0.35, parts = []
+function body(rnd, pose, at) {
+  const pick = (list) => list[Math.floor(rnd() * list.length)], skin = pick(SKIN), hair = pick(HAIR), shirt = pick(SHIRT), trousers = pick(LEGS), shorts = rnd() < 0.5, long = rnd() < 0.4, cap = rnd() < 0.35, parts = [], screens = []
   const add = (g, color) => { const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); parts.push(g.index ? g.toNonIndexed() : g) }
   const limb = (a, b, r, color, r2 = r) => { const p = V(a), q = V(b), d = q.clone().sub(p), l = d.length(); add(new THREE.CapsuleGeometry(1, l / r, 3, 9).scale(r, r, (r + r2) / 2).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...p.add(q).multiplyScalar(0.5).toArray()), color) }
   const ball = (x, y, z, sx, sy, sz, color, seg = 12) => add(new THREE.SphereGeometry(1, seg, Math.ceil(seg * 0.75)).scale(sx, sy, sz).translate(x, y, z), color), box = (w, h, d, x, y, z, color) => add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color)
@@ -59,13 +59,25 @@ function person(rnd, pose, out, at) {
     const E = [e[0] * s, e[1] + drop, e[2]], H = [h[0] * s, h[1] + drop, h[2]], S = [s * 0.195, 1.385 + drop, 0], mid = E.map((v, i) => S[i] + (v - S[i]) * 0.62)
     limb(S, mid, 0.056, shirt); limb(mid, E, 0.043, skin); limb(E, H, 0.037, skin); ball(...H, 0.04, 0.045, 0.04, skin, 8)
   }
-  if (pose === 'phone' || pose === 'high') { const [px, py, pz] = pose === 'phone' ? [0, 1.67, -0.39] : [0, 1.98, -0.26]; box(0.16, 0.08, 0.01, px, py, pz, '#15161a'); out.screens.push({ x: px, y: py, z: pz + 0.008, at }) }
+  if (pose === 'phone' || pose === 'high') { const [px, py, pz] = pose === 'phone' ? [0, 1.67, -0.39] : [0, 1.98, -0.26]; box(0.16, 0.08, 0.01, px, py, pz, '#15161a'); screens.push(new THREE.PlaneGeometry(0.145, 0.07).translate(px, py, pz + 0.008)) }
   if (pose === 'camera') { box(0.14, 0.1, 0.07, 0, 1.6, -0.19, '#1a1b1e'); limb([0, 1.6, -0.22], [0, 1.625, -0.42], 0.042, '#1a1b1e') }
   if (pose === 'tripod') { for (const a of [0.3, 2.4, 4.5]) limb([0, 1.4, -0.45], [Math.cos(a) * 0.42, 0.02, -0.45 + Math.sin(a) * 0.42], 0.014, '#2a2b2f'); box(0.15, 0.13, 0.12, 0, 1.52, -0.36, '#1a1b1e'); limb([0, 1.53, -0.42], [0, 1.575, -0.78], 0.052, '#e4e1da'); limb([0, 1.575, -0.8], [0, 1.585, -0.9], 0.068, '#1a1b1e') }
   if (sit) { const c = pick(['#2f5d7c', '#a83c2e', '#3f6b4c']); box(0.52, 0.03, 0.46, 0, 0.36, -0.12, c); add(new THREE.BoxGeometry(0.52, 0.5, 0.03).rotateX(-0.2).translate(0, 0.66, 0.16), c); for (const s of [-1, 1]) { limb([s * 0.27, 0.02, -0.34], [s * 0.27, 0.9, 0.2], 0.012, '#b9bbbd'); limb([s * 0.27, 0.02, 0.2], [s * 0.27, 0.56, -0.34], 0.012, '#b9bbbd') } }
-  const g = mergeGeometries(parts), n = g.attributes.position.count, who = new Float32Array(n * 2), eager = at.kid ? 1 : rnd() < 0.25 ? 0.5 : 0, phase = at.phase ?? rnd() * 6.28
-  for (let i = 0; i < n; i++) { who[i * 2] = phase; who[i * 2 + 1] = eager } g.setAttribute('who', new THREE.BufferAttribute(who, 2))
-  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y || 0, at.z), new THREE.Quaternion().setFromAxisAngle(UP, at.turn), new THREE.Vector3(at.size * at.wide, at.size, at.size * at.wide))); out.list.push(g); return phase
+  const place = new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y || 0, at.z), new THREE.Quaternion().setFromAxisAngle(UP, at.turn), new THREE.Vector3(at.size * at.wide, at.size, at.size * at.wide))
+  return [mergeGeometries(parts).applyMatrix4(place), ...screens.map((g) => g.applyMatrix4(place))]
+}
+// Everybody is built twice, calm and with the arms up, and the difference is kept, so one number raises all arms
+const UPPED = { phone: 'high', high: 'high', down: 'cheer', hips: 'cheer', shade: 'cheer', point: 'cheer', cheer: 'cheer' }
+let born = 0
+function person(rnd, pose, out, at) {
+  const seed = 1 + (++born * 7919) % 99991, dice = () => { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647) }
+  const calm = body(dice(), pose, at), wild = body(dice(), UPPED[pose] || pose, at), eager = at.kid ? 1 : rnd() < 0.25 ? 0.5 : 0, phase = at.phase ?? rnd() * 6.28, hop = pose === 'sit' || pose === 'tripod' ? 0 : 0.55 + 0.45 * ((phase * 7) % 1)
+  calm.forEach((g, i) => {
+    const p = g.attributes.position, q = wild[i].attributes.position, who = new Float32Array(p.count * 3), rise = new Float32Array(p.count * 3)
+    for (let j = 0; j < p.count; j++) { who.set([phase, eager, hop], j * 3); if (p.count === q.count) rise.set([q.getX(j) - p.getX(j), q.getY(j) - p.getY(j), q.getZ(j) - p.getZ(j)], j * 3) }
+    g.setAttribute('who', new THREE.BufferAttribute(who, 3)); g.setAttribute('rise', new THREE.BufferAttribute(rise, 3)); (i ? out.screens : out.list).push(g)
+  })
+  return phase
 }
 
 function observaFlag() { // the app's own colours: ring, star and name on black
@@ -95,6 +107,43 @@ export function makeGlare() {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false })); s.frustumCulled = false; s.renderOrder = 5; return s
 }
 
+// The evening of the landing: a giant screen at the water's edge, fireworks over the river, paper in the air
+export const SCREEN = { w: 16, h: 9, y: 7.3, z: -21 }
+function makeParty(rnd) {
+  const g = new THREE.Group(), { w, h, y, z } = SCREEN, dark = new THREE.MeshStandardMaterial({ color: '#15171b', roughness: 0.7 }), add = (o) => { o.frustumCulled = false; g.add(o); return o }, box = (a, b, c, x, y2, z2) => new THREE.BoxGeometry(a, b, c).translate(x, y2, z2)
+  add(new THREE.Mesh(mergeGeometries([box(w + 0.7, h + 0.7, 0.5, 0, y, z - 0.3), box(w + 0.7, 1.15, 0.5, 0, y - h / 2 - 0.85, z - 0.3), ...[-1, 1].flatMap((s) => [box(0.35, 16, 0.35, s * (w / 2 + 0.6), 4.6, z - 0.4), box(0.2, 16, 0.2, s * (w / 2 + 1.5), 4.6, z - 0.4), ...Array.from({ length: 9 }, (_, i) => box(1.1, 0.1, 0.12, s * (w / 2 + 1.05), i * 1.5 - 0.4, z - 0.4))])]), dark))
+  const picture = { map: { value: null } }
+  add(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, y, z), new THREE.ShaderMaterial({ uniforms: picture, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; uniform sampler2D map; void main() { gl_FragColor = vec4(min(texture2D(map, vU).rgb * 1.12 + .012, 1.), 1.); }' }))) // already in screen colours
+  const c = Object.assign(document.createElement('canvas'), { width: 1600, height: 100 }), x = c.getContext('2d'), sign = new THREE.CanvasTexture(c); sign.colorSpace = THREE.SRGBColorSpace; sign.anisotropy = 8
+  g.say = (text) => { if (g.said === text) return; g.said = text; x.fillStyle = '#0b0c0f'; x.fillRect(0, 0, 1600, 100); x.font = `500 50px ${getComputedStyle(document.body).fontFamily}`; x.textBaseline = 'middle'; x.fillStyle = '#e8a552'; x.beginPath(); x.arc(40, 50, 12, 0, 7); x.fill(); x.fillStyle = '#f3f1ec'; x.fillText(text, 72, 53); sign.needsUpdate = true }
+  add(new THREE.Mesh(new THREE.PlaneGeometry(w, 1).translate(0, y - h / 2 - 0.8, z), new THREE.MeshBasicMaterial({ map: sign })))
+
+  const time = { value: 0 }, since = { value: 0 }, tall = { value: 800 }, points = (n, fill, names, vertexShader, fragmentShader, blending) => {
+    const q = new THREE.BufferGeometry(), a = new Float32Array(n * 4), b = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const [p, r] = fill(i); a.set(p, i * 4); b.set(r, i * 4) }
+    q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); q.setAttribute(names[0], new THREE.BufferAttribute(a, 4)); q.setAttribute(names[1], new THREE.BufferAttribute(b, 4))
+    return add(new THREE.Points(q, new THREE.ShaderMaterial({ uniforms: { uTime: time, uSince: since, uTall: tall }, vertexShader, fragmentShader, transparent: true, depthWrite: false, blending })))
+  }
+  // Each shell: rises, bursts, falls; a new round every five seconds
+  const shells = Array.from({ length: 10 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (22 + rnd() * 34), y: 30 + rnd() * 16, z: -85 - rnd() * 40, at: i * 0.5 + rnd() * 0.3, tint: i % 4 }))
+  points(10 * 170, (i) => { const s = shells[i % 10], u = rnd() * 2 - 1, a = rnd() * 6.28, r = Math.sqrt(1 - u * u), v = (0.75 + rnd() * 0.35) * 15; return [[s.x, s.y, s.z, s.at], [Math.cos(a) * r * v, u * v, Math.sin(a) * r * v, s.tint]] }, ['shell', 'fly'],
+    `attribute vec4 shell, fly; uniform float uSince, uTall; varying vec3 vC; varying float vA;
+    void main() { float round = floor(max(uSince - shell.w, 0.) / 5.), t = mod(uSince - shell.w, 5.), b = t - .9; vec3 p = shell.xyz; p.x += sin(round * 2.4 + shell.w * 9.) * 14. * min(round, 1.); vA = 0.;
+      if (uSince > shell.w) { if (b < 0.) { p.y *= 1. - pow(-b / .9, 2.) * .95; p.x += fly.x * .006; p.y -= abs(fly.y) * .22; vA = .05; } else { p += fly.xyz * (1. - exp(-b * 1.5)); p.y -= b * b * 1.9; vA = exp(-b * 1.25) * (1. - smoothstep(2.4, 3.2, b)) * (b < 1. ? 1. : .55 + .45 * sin(b * 60. + fly.x * 9.)); } }
+      vC = fly.w < .5 ? vec3(1., .66, .26) : fly.w < 1.5 ? vec3(1., .95, .86) : fly.w < 2.5 ? vec3(.45, .68, 1.) : vec3(1., .34, .26); vC = mix(vC, vec3(1.), (b < 0. ? 0. : exp(-b * 5.) * .7));
+      vec4 w = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * w; gl_PointSize = clamp(uTall * (b < 0. ? .45 : 1.15) / -w.z, 1.5, 16.) * (vA > .003 ? 1. : 0.); }`,
+    'varying vec3 vC; varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * vA * smoothstep(1., .1, d) * 2.4, 1.); }', THREE.AdditiveBlending)
+  points(700, () => [[(rnd() - 0.5) * 34, rnd() * 11, 5 - rnd() * 24, rnd()], [0.7 + rnd() * 0.7, rnd() * 6.28, 2 + rnd() * 5, Math.floor(rnd() * 4)]], ['spot', 'spin'],
+    `attribute vec4 spot, spin; uniform float uTime, uSince, uTall; varying vec3 vC;
+    void main() { float fall = uSince * spin.x, h = 11. + spot.y - fall; vec3 p = vec3(spot.x + sin(uTime * 1.3 + spin.y) * .5, mod(h, 11.), spot.z + cos(uTime * 1.1 + spin.y) * .4); float on = step(0., uSince) * step(h, 11.);
+      vC = (spin.w < .5 ? vec3(.91, .65, .32) : spin.w < 1.5 ? vec3(.95) : spin.w < 2.5 ? vec3(.72, .25, .18) : vec3(.3, .48, .7)) * (.35 + .65 * abs(sin(uTime * spin.z + spin.y)));
+      vec4 w = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * w; gl_PointSize = on * clamp(uTall * .075 / max(-w.z, 1.), 0., 14.) * (.5 + .5 * abs(cos(uTime * spin.z * .8 + spin.y))); }`,
+    'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }', THREE.NormalBlending)
+  g.update = (t, s) => { time.value = t % 1000; since.value = s }
+  g.show = (texture, pixels) => { picture.map.value = texture; tall.value = pixels }
+  g.flash = (s) => { let k = 0; if (s > 0) for (const q of shells) { const b = ((s - q.at) % 5) - 0.9; if (s > q.at && b > 0) k += Math.exp(-b * 4) } return k }
+  return g
+}
+
 export function makeCrowd() {
   const g = new THREE.Group(), out = { list: [], screens: [] }; let s = 4242; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
   const std = (more) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...more }), put = (geo, m, x = 0, y = 0, z = 0, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; g.add(o); return o }
@@ -104,16 +153,16 @@ export function makeCrowd() {
   for (const [x, z] of [[-4.6, 0.6], [-3.9, 0.7], [5.6, 0.5], [6.4, 0.8], [12, 0.3]]) place(x, z, 'sit')
   for (const x of [-0.6, 7.6, -9.6]) { const turn = 0, phase = place(x, 0.2, 'kid'); person(rnd, rnd() < 0.5 ? 'cheer' : 'point', out, { x, z: 0.24, y: 1.0, turn, size: 0.6, wide: 1.05, phase }) } // children on shoulders
   for (let i = 0; i < 900 && out.list.length < 104; i++) { const x = (rnd() - 0.5) * 62, z = -rnd() * 12.5 - 0.4; if (taken.every(([a, b]) => Math.hypot(x - a, (z - b) * 0.8) > 0.85)) { if (rnd() < 0.12) { taken.push([x, z]); person(rnd, rnd() < 0.5 ? 'down' : 'cheer', out, { x, z, turn: (rnd() - 0.5) * 0.5, size: 0.62 + rnd() * 0.15, wide: 1.1, kid: true }) } else place(x, z, poses[Math.floor(rnd() * poses.length)]) } }
-  const time = { value: 0 }, joy = { value: 0 }, folk = std({ vertexColors: true }), move = (sh) => {
-    sh.uniforms.uTime = time; sh.uniforms.uJoy = joy
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 who; uniform float uTime, uJoy;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.x += sin(uTime * .9 + who.x) * .012 * position.y; transformed.z += sin(uTime * .7 + who.x * 2.) * .008 * position.y;\n  transformed.y += who.y * uJoy * .16 * pow(abs(sin(uTime * 4.2 + who.x)), 1.5);')
+  const time = { value: 0 }, joy = { value: 0 }, wild = { value: 0 }, folk = std({ vertexColors: true }), move = (sh) => {
+    sh.uniforms.uTime = time; sh.uniforms.uJoy = joy; sh.uniforms.uWild = wild
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 who, rise; uniform float uTime, uJoy, uWild;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += rise * smoothstep(0., 1., uWild * 1.5 - who.z * .5) * (.9 + .1 * sin(uTime * 7. + who.x * 3.));\n  transformed.x += sin(uTime * .9 + who.x) * .012 * position.y; transformed.z += sin(uTime * .7 + who.x * 2.) * .008 * position.y;\n  transformed.y += max(who.y * uJoy * .16, who.z * uWild * .34) * pow(abs(sin(uTime * (4.2 + uWild * who.z) + who.x)), 1.5);')
   }
   folk.onBeforeCompile = move; const people = put(mergeGeometries(out.list), folk); people.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); people.customDepthMaterial.onBeforeCompile = move
 
   // What the phones show
   const shot = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), x2 = shot.getContext('2d'), sky = x2.createLinearGradient(0, 0, 0, 32); sky.addColorStop(0, '#4f86bd'); sky.addColorStop(0.75, '#c9dcea'); sky.addColorStop(0.8, '#3d5a66'); x2.fillStyle = sky; x2.fillRect(0, 0, 64, 32); x2.fillStyle = '#fff'; x2.fillRect(31, 12, 2, 8); x2.fillStyle = '#ffb04a'; x2.fillRect(30, 20, 4, 5)
   const map = new THREE.CanvasTexture(shot); map.colorSpace = THREE.SRGBColorSpace
-  put(mergeGeometries(out.screens.map(({ x, y, z, at }) => new THREE.PlaneGeometry(0.145, 0.07).translate(x, y, z).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(at.x, at.y || 0, at.z), new THREE.Quaternion().setFromAxisAngle(UP, at.turn), new THREE.Vector3(at.size * at.wide, at.size, at.size * at.wide))))), new THREE.MeshBasicMaterial({ map }), 0, 0, 0, false)
+  const glass = new THREE.MeshBasicMaterial({ map }); glass.onBeforeCompile = move; put(mergeGeometries(out.screens), glass, 0, 0, 0, false)
 
   put(new THREE.PlaneGeometry(320, 190).rotateX(-Math.PI / 2).translate(0, 0, 78), std({ map: grass(rnd) }), 0, 0, 0, false)
   const stone = new THREE.DodecahedronGeometry(0.6, 0), rocks = new THREE.InstancedMesh(stone, std({ color: '#8f8b82' }), 900), o = new THREE.Object3D(); rocks.castShadow = rocks.receiveShadow = true; rocks.frustumCulled = false
@@ -130,8 +179,10 @@ export function makeCrowd() {
   put(new THREE.CylinderGeometry(0.035, 0.05, 7.4, 12).translate(0, 3.7, 0), std({ color: '#d5d7d9', metalness: 0.6, roughness: 0.4 }), -5.4, 0, -3)
   const cloth = new THREE.PlaneGeometry(2.5, 1.32, 28, 10).translate(1.25, 0, 0), rest = cloth.attributes.position.array.slice(), flag = put(cloth, std({ map: observaFlag(), side: THREE.DoubleSide }), -5.36, 6.6, -3)
 
-  g.update = (t, lift) => { // lift: seconds since the engines lit
-    time.value = t % 1000; joy.value = smooth(lift / 4) * (1 - 0.7 * smooth((lift - 30) / 30))
+  const party = makeParty(rnd); party.visible = false; g.add(party); g.party = party
+  g.update = (t, lift, since = null) => { // since: seconds since everybody went wild, below 0 while they still listen; null when there is no big screen
+    party.visible = since !== null; wild.value = since === null ? 0 : smooth(since / 0.8); if (party.visible) party.update(t, since) // lift: seconds since the engines lit
+    time.value = t % 1000; joy.value = since !== null ? 0 : smooth(lift / 4) * (1 - 0.7 * smooth((lift - 30) / 30))
     const p = flag.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = rest[i * 3], f = x / 2.5; p.setXYZ(i, x * 0.96, rest[i * 3 + 1] - f * f * 0.28 + Math.sin(x * 2.4 - t * 4.4) * 0.03 * f, Math.sin(x * 2.9 - t * 5) * 0.17 * f + Math.sin(x * 5.3 - t * 7 + rest[i * 3 + 1]) * 0.04 * f) } p.needsUpdate = true; flag.geometry.computeVertexNormals()
   }
   return g

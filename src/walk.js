@@ -6,12 +6,15 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = cl
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 const fresh = () => ({ on: false, been: false, phase: 'out', t: 0, x: 0, y: 0, z: 0, vy: 0, air: false, heading: 0, pace: 0, stride: 0, steps: 0, out: 0, lift: DOOR + FEET, door: 0, inner: 0,
-  yaw: 0, pitch: 0.3, zoom: 1, dist: 11, held: 0, flag: 'ship', planting: 0, spot: null, planted: 0, prints: [], kicks: [], far: false })
+  yaw: 0, pitch: 0.3, zoom: 1, dist: 11, held: 0, flag: 'ship', planting: 0, spot: null, planted: 0, prints: [], kicks: [], far: false, show: null, wild: 0 })
 export const walk = { ...fresh(), view: 'follow', keys: new Set(), stick: [0, 0], run: false }
 if (typeof window !== 'undefined') window.__walk = walk
 
+// The crowd on Earth: chosen as a view, or cut to for a moment. show: { cut, end } and wild are times in seconds
+export const now = () => performance.now() / 1000
+export const onEarth = () => walk.on && (walk.view === 'earth' || (!!walk.show && now() >= walk.show.cut))
 export const resetWalk = () => { Object.assign(walk, fresh()); still() }
-export const leaveWalk = () => { walk.on = false; still() }
+export const leaveWalk = () => { walk.on = false; walk.show = null; still() }
 export const still = () => { walk.keys.clear(); walk.stick = [0, 0] }
 // out: the heading the door faces
 export function startWalk(out, view = 'follow') {
@@ -87,6 +90,7 @@ export function stepWalk(dt, { g, ground, solid, look = true }) {
   let f = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') - w.stick[1], s = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + w.stick[0]
   const push = Math.min(1, Math.hypot(f, s)), fast = key('ShiftLeft', 'ShiftRight') || w.run || Math.hypot(...w.stick) > 0.92, want = push * (fast ? 4.6 : 2)
   if (push > 0.05) {
+    w.show = null // whoever walks wants to see the way
     const to = w.yaw + Math.atan2(-s, f); w.heading += turnTo(w.heading, to) * (1 - Math.exp(-dt * (w.air ? 1.5 : 9)))
     if (look && !w.held) w.yaw -= (s / Math.max(push, 1)) * dt * (f < -0.3 ? 0 : 0.9) // the view swings round into a turn
   }

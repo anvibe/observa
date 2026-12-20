@@ -8,9 +8,9 @@ import { mission, PLACES, VIEWS, flyTo, prepare, jump, advance, partAt, rate, cl
 import * as S from './space.js'
 import { makeShip, makeBooster, makePad, makeMaterials, makeHeat } from './rocket.js'
 import { makeCabin } from './cabin.js'
-import { makeCrowd, makeGlare, frameCrowd, shoreAt, heard, EYE } from './crowd.js'
+import { makeCrowd, makeGlare, SCREEN, frameCrowd, shoreAt, heard, EYE } from './crowd.js'
 import { makeSurface, makeLift } from './astronaut.js'
-import { walk, startWalk, stepWalk, skipRide, leaveWalk, jumpUp, plantFlag, takeFlag, still, groundUnder, blocks } from './walk.js'
+import { walk, startWalk, stepWalk, skipRide, leaveWalk, jumpUp, plantFlag, takeFlag, still, groundUnder, blocks, now, onEarth } from './walk.js'
 import { loadTexture } from './textures.js'
 import { loadGround } from './Ground.jsx'
 import { loadStars, bvTint } from './Tonight.jsx'
@@ -71,6 +71,12 @@ function walkLens(plan, w, aspect, ground) {
   }
   const aim = inside ? at.map((c, i) => c + d[i] * 10) : eye, pos = add(site, world(at), M)
   return { shot: 'walk', pos, look: add(site, world(aim), M), up: u, fov: clamp((inside ? (aspect < 0.8 ? 74 : 62) : aspect < 0.8 ? 50 : 44) * (inside ? walk.zoom : 1), 25, 88) }
+}
+
+// Among the people on the shore, in front of the big screen
+function earthLens(plan, w, aspect, time) {
+  const { site, u, f, r } = shoreAt(plan, w.T), at = (x, y, z) => add(add(add(site, r, x * M), u, y * M), f, -z * M), sway = reduced() ? 0 : 1
+  return { shot: 'crowd', party: true, pos: at(2.2 + Math.sin(time * 0.17) * 0.7 * sway, 3.25 + Math.sin(time * 0.9) * 0.02 * sway, aspect < 0.8 ? 10 : 8), look: at(0, SCREEN.y - 1.6, SCREEN.z), up: u, fov: aspect < 0.8 ? 62 : 44, near: 0.5, crowd: { site, u, f, r } }
 }
 
 function crowdLens(plan, w, base, axis, aspect) {
@@ -221,7 +227,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     })()
     const cabin = makeCabin()
     return { crowd, glare, surface, ground, lift, mars, sink, heat, cabin, far, near, lensFar, u, dots, paths, ahead, done, times, ship, tanker, booster, pad, sun, fill, glow, glow2, cloud, trail, dust, soilSide, soil, env, mats,
-      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
+      free() { for (const s of [far, near]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.() } }); cabin.free(); this.tv?.dispose(); pm.dispose(); Object.values(envs).forEach((t) => t.dispose()); sun.shadow.dispose?.() } }
   }, [plan, maps, land, stars])
   useEffect(() => () => { k.free(); rumble(0) }, [k])
 
@@ -254,17 +260,17 @@ function Flight({ plan, maps, land, stars, labels }) {
       if (walk.held && !gl.domElement.classList.contains('dragging')) walk.held = Math.max(0, walk.held - raw)
       for (let left = Math.min(raw, 0.1); left > 1e-5; left -= 1 / 60) stepWalk(Math.min(left, 1 / 60), { g: g0, ground: k.ground, solid: v.solid })
     }
-    const L = lens(plan, w, size.width / size.height, k.ground)
+    const draw = (L, size, tv) => { // tv: the picture for the big screen on Earth
     const rel = (p) => mul(sub(p, L.pos), 1000)
     const basis = (o, x, y, z) => o.quaternion.setFromRotationMatrix(v.m.makeBasis(set3(v.a, x), set3(v.b, y), set3(v.c, z)))
     // Eye
     let look = unit(sub(L.look, L.pos))
     const fire = w.ship.fire, thick = Math.exp(-Math.max(len(w.base) - RE, 0) / 9)
     if (L.shake && !reduced() && mission.playing) { const a = L.shake * fire * thick * 0.004; look = unit(add(look, [Math.sin(time * 61) * a, Math.sin(time * 53 + 1) * a, Math.sin(time * 71 + 2) * a])) }
-    const z = mul(look, -1), x = unit(cross(L.up, z)), y = cross(z, x), small = size.width < 820
+    const z = mul(look, -1), x = unit(cross(L.up, z)), y = cross(z, x), small = !tv && size.width < 820
     basis(camera, x, y, z); camera.position.set(0, 0, 0); camera.fov = L.fov
-    const reach = len(rel(w.base)); camera.near = walk.on ? 0.12 : L.crowd ? L.near : clamp(reach * 0.02, 0.3, 40); camera.far = Math.max(150000, reach * 2)
-    camera.setViewOffset(size.width, size.height, 0, size.height * (small ? (walk.on ? 0.08 : 0.16) : 0.03), size.width, size.height); camera.aspect = size.width / size.height; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+    const reach = len(rel(w.base)); camera.near = L.crowd ? L.near : walk.on ? 0.12 : clamp(reach * 0.02, 0.3, 40); camera.far = Math.max(150000, reach * 2)
+    camera.setViewOffset(size.width, size.height, 0, size.height * (tv ? 0 : small ? (walk.on ? 0.08 : 0.16) : 0.03), size.width, size.height); camera.aspect = size.width / size.height; camera.updateProjectionMatrix(); camera.updateMatrixWorld()
     k.lensFar.quaternion.copy(camera.quaternion); k.lensFar.fov = L.fov; k.lensFar.aspect = camera.aspect; k.lensFar.view = camera.view; k.lensFar.updateProjectionMatrix(); k.lensFar.updateMatrixWorld()
 
     // Bodies
@@ -299,7 +305,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     }
     const near = smooth((950 - Math.abs(T - mark.refuel)) / 520); k.tanker.visible = near > 0 && !map
     if (k.tanker.visible) { const s = unit(flat(w.up, w.ship.axis)); stand(k.tanker, add(add(w.base, s, -(9.3 + (1 - near) * 420) * M), w.ship.axis, (1 - near) * -260 * M), w.ship.axis) }
-    k.ship.visible = !map && L.shot !== 'inside'
+    k.ship.visible = !map && L.shot !== 'inside' && !L.party
     k.heat.visible = w.heat > 0.01 && k.ship.visible; k.heat.wake.visible = k.heat.visible
     if (k.heat.visible) {
       const q = k.heat.hull.material.uniforms, wind = unit(w.air), zz = unit(cross(wind, plan.pole)); k.heat.position.copy(k.ship.position); k.heat.quaternion.copy(k.ship.quaternion)
@@ -319,7 +325,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     }
 
     k.crowd.visible = !!L.crowd
-    if (L.crowd) { const { site, u, f, r } = L.crowd; set3(k.crowd.position, rel(site)); basis(k.crowd, r, u, mul(f, -1)); k.crowd.update(time, T + 3) }
+    if (L.crowd) { const { site, u, f, r } = L.crowd; set3(k.crowd.position, rel(site)); basis(k.crowd, r, u, mul(f, -1)); k.crowd.update(time, T + 3, L.party ? (walk.wild ? now() - walk.wild : -1) : null); if (L.party) { k.crowd.party.show(k.tv, size.height * gl.getPixelRatio()); k.crowd.party.say(k.mars ? 'OBSERVA LIVE    MARS' : 'OBSERVA LIVE    THE MOON') } }
     k.near.fog.density = L.crowd ? 3.6e-5 * Math.exp(-Math.max(alt, 0) / 6) : 0
 
     // Landing site
@@ -342,7 +348,7 @@ function Flight({ plan, maps, land, stars, labels }) {
     }
 
     // On the dark Moon, eyes adapt once you are outside
-    v.open = clamp((v.open || 0) + (walk.on && !k.mars ? 1 : -1) * raw * 0.5, 0, 1); gl.toneMappingExposure = 1.05 + 0.2 * v.open; if (k.soil) k.soil.material.uniforms.uGain.value = 1 + 0.9 * v.open
+    if (!L.party) v.open = clamp((v.open || 0) + (walk.on && !k.mars ? 1 : -1) * raw * 0.5, 0, 1); gl.toneMappingExposure = 1.05 + (L.party ? 0 : 0.2 * v.open); if (k.soil) k.soil.material.uniforms.uGain.value = 1 + 0.9 * v.open
 
     // Light
     const shadowed = (c, R) => { const d = sub(w.base, c), b = dot(d, sun); return b > 0 ? 1 : smooth((len(add(d, sun, -b)) - R + 25) / 50) }
@@ -350,26 +356,32 @@ function Flight({ plan, maps, land, stars, labels }) {
     const shore = !!L.crowd, low2 = shore ? 1 : thin ? smooth(1 - high / 60) : smooth(1 - alt / 60), range = shore ? 34 : foot ? (walk.phase === 'free' ? 24 : 42) : k.pad.visible && alt < 1.5 ? 190 : 95, c = k.sun.shadow.camera
     const middle = shore ? add(rel(L.crowd.site), L.crowd.f, 5) : foot ? (() => { const f = siteFrame(plan, w); return rel(add(f.site, add(add(mul(f.e, walk.x), f.u, walk.y), f.n, -walk.z), M)) })() : rel(focus)
     k.sun.shadow.bias = foot || shore ? -0.00004 : -0.0006; k.sun.shadow.normalBias = foot || shore ? 0.03 : 0.25
-    set3(k.sun.target.position, middle); set3(k.sun.position, add(middle, sun, 600)); k.sun.intensity = (thin ? 2.7 : 3.3) * (shore ? 1 : seen); k.sun.color.setRGB(1, 0.97 - (thin ? 0.12 : 0.05) * low2, 0.93 - (thin ? 0.3 : 0.13) * low2)
+    set3(k.sun.target.position, middle); set3(k.sun.position, add(middle, sun, 600)); k.sun.intensity = (thin ? 2.7 : 3.3) * (shore ? smooth((dot(sun, L.crowd.u) + 0.04) / 0.1) : seen); k.sun.color.setRGB(1, 0.97 - (thin ? 0.12 : 0.05) * low2, 0.93 - (thin ? 0.3 : 0.13) * low2)
     if (c.right !== range) { Object.assign(c, { left: -range, right: range, top: range, bottom: -range, near: 100, far: 1100 }); c.updateProjectionMatrix() }
     const over = shore ? L.crowd.u : w.up; set3(k.fill.position, over); const lit = clamp(dot(over, sun) * 1.5 + 0.2, 0, 1)
     const nearMoon = w.onMoon ? Math.exp(-(len(sub(w.base, w.moon)) - plan.dest.R) / 600) : 0, nearEarth = shore ? 1 : w.onMoon ? 0 : Math.exp(-(len(w.base) - RE) / 3000)
-    k.fill.color.set(thin ? '#dcbd9f' : '#9db8e0').multiplyScalar(low2); k.fill.groundColor.set(thin ? '#b59072' : w.onMoon ? '#8c8981' : '#7f9cc4'); k.fill.intensity = 0.22 + lit * (0.9 * nearEarth + 0.5 * nearMoon)
-    const kind = shore ? 'day' : w.onMoon ? (nearMoon > 0.4 ? (thin ? (high < 60 ? 'mars' : 'moon') : 'moon') : 'space') : alt < 22 ? 'day' : alt < 3000 ? 'high' : 'space'
-    k.near.environment = k.env(kind); k.near.environmentIntensity = kind === 'space' ? 2.5 : 0.25 + 0.75 * lit; k.near.environmentRotation.setFromQuaternion(v.q.setFromUnitVectors(v.a.set(0, 1, 0), set3(v.b, over)))
+    k.fill.color.set(thin ? '#dcbd9f' : '#9db8e0').multiplyScalar(low2); k.fill.groundColor.set(thin ? '#b59072' : w.onMoon ? '#8c8981' : '#7f9cc4'); k.fill.intensity = 0.22 + lit * (0.9 * nearEarth + 0.5 * nearMoon); const night = shore && lit < 0.1
+    const kind = shore ? (night ? 'space' : 'day') : w.onMoon ? (nearMoon > 0.4 ? (thin ? (high < 60 ? 'mars' : 'moon') : 'moon') : 'space') : alt < 22 ? 'day' : alt < 3000 ? 'high' : 'space'
+    k.near.environment = k.env(kind); k.near.environmentIntensity = night ? 0.6 : kind === 'space' ? 2.5 : 0.25 + 0.75 * lit; k.near.environmentRotation.setFromQuaternion(v.q.setFromUnitVectors(v.a.set(0, 1, 0), set3(v.b, over)))
     const flame = (o, base, axis, f, joined) => { set3(o.position, rel(add(base, axis, -14 * M))); o.intensity = f * (joined ? 26000 : thin ? 2600 : 5000) * (0.9 + 0.1 * Math.sin(time * 47)) }
     flame(k.glow, w.joined ? w.bBase : w.base, w.ship.axis, w.ship.fire * (alt > 60 ? 0.06 : 1), w.joined); if (w.booster) flame(k.glow2, w.bBase, w.booster.axis, w.booster.fire, false); else k.glow2.intensity = 0
+    for (const o of [k.glow, k.glow2]) o.color.set('#ffab60')
+    if (L.party) { // the engines are cold now, so their two lamps light the party: the screen in front, floodlights behind
+      const { site, u, f, r } = L.crowd, at = (x, y, z) => rel(add(add(add(site, r, x * M), u, y * M), f, -z * M)), pop = walk.wild ? k.crowd.party.flash(now() - walk.wild) : 0
+      set3(k.glow.position, at(0, SCREEN.y, SCREEN.z + 3)); k.glow.color.set(k.mars ? '#ffc79a' : '#cfdcf0'); k.glow.intensity = 170 + pop * 190
+      set3(k.glow2.position, at(-7, 7.5, 12)); k.glow2.color.set('#ffd2a0'); k.glow2.intensity = night ? 46 : 0
+    }
     k.glare.forEach((s, i) => {
       const f = i ? w.booster?.fire || 0 : w.ship.fire; s.visible = shore && f > 0.01; if (!s.visible) return
       const p = rel(add(i || w.joined ? w.bBase : w.base, (i ? w.booster : w.ship).axis, -22 * M)), size = Math.max(i || !w.joined ? 70 : 150, len(p) * Math.tan((camera.fov * Math.PI) / 360) * 0.1) * (0.96 + 0.04 * Math.sin(time * 43 + i))
       set3(s.position, p); s.scale.setScalar(size); s.material.opacity = Math.min(1, f * 1.2)
     })
-    rumble(walk.on ? (walk.phase === 'lift' ? 0.12 : 0) : shore && mission.playing ? heard(plan, T) : mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' || L.shot === 'inside' ? 0.7 : 0.15 + 0.85 * thick) + w.heat * 0.6 + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
+    if (!tv) rumble(walk.on ? (walk.phase === 'lift' ? 0.12 : 0) : shore && mission.playing ? heard(plan, T) : mission.playing ? Math.min(1, (w.joined ? fire : fire * 0.45) * (L.shot === 'onboard' || L.shot === 'inside' ? 0.7 : 0.15 + 0.85 * thick) + w.heat * 0.6 + (w.booster?.fire || 0) * 0.5 * Math.exp(-(len(w.bBase) - RE) / 9)) : 0)
 
-    narrate()
+    if (!tv) narrate()
 
     // Names on the map
-    for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base], ['sun', plan.sunAt?.(T)]]) {
+    if (!tv) for (const [id, p] of [['earth', [0, 0, 0]], ['moon', w.moon], ['ship', w.base], ['sun', plan.sunAt?.(T)]]) {
       const n = labels.current[id]; if (!n) continue; if (!p) { n.style.visibility = 'hidden'; continue }
       set3(v.a, rel(p)).project(camera); const ok = map && v.a.z < 1 && Math.abs(v.a.x) < 1.1
       n.style.visibility = ok ? 'visible' : 'hidden'; if (ok) n.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`
@@ -389,6 +401,15 @@ function Flight({ plan, maps, land, stars, labels }) {
     gl.render(k.far, k.lensFar)
     if (!map) { gl.clearDepth(); gl.render(k.near, camera) }
     if (L.cabin) { gl.clearDepth(); gl.render(k.cabin.scene, k.cabin.eye) }
+    }
+
+    if (onEarth()) {
+      // First the Moon or Mars, drawn small in a corner and copied to the screen on the shore; then the shore itself
+      const dpr = gl.getPixelRatio(), W = Math.floor(Math.min(960, size.width * dpr, (size.height * dpr * 16) / 9)), H = Math.floor((W * 9) / 16)
+      if (k.tv?.image.width !== W || k.tv.image.height !== H) { k.tv?.dispose(); k.tv = new THREE.FramebufferTexture(W, H); k.tv.minFilter = k.tv.magFilter = THREE.LinearFilter }
+      gl.setViewport(0, 0, W / dpr, H / dpr); draw(walkLens(plan, w, 16 / 9, k.ground), { width: W / dpr, height: H / dpr }, true); gl.copyFramebufferToTexture(k.tv); gl.setViewport(0, 0, size.width, size.height)
+      draw(earthLens(plan, w, size.width / size.height, time), size)
+    } else draw(lens(plan, w, size.width / size.height, k.ground), size)
   }, 1)
   return null
 }
@@ -483,8 +504,8 @@ export function LaunchUI({ ready, failed, refresh }) {
   const part = partAt(mission.s), w = worldAt(plan, T), m = plan.marks, back = part.phase === 'return' && !w.joined && mission.view !== 'inside', idle = !mission.playing && mission.s < 0.01, over = mission.s >= mission.total - 0.01
   const date = plan.to === 'mars' ? whenYear : when, { v, speed, alt, tank, name: height, pace } = figures(plan, T, w, back), r = rate(), atS = (mission.s / mission.total) * 100
   const act = (f) => () => { f(); refresh() }
-  const walking = walk.on, free = walk.phase === 'free', inHand = walk.flag === 'hand', done = T >= m.land + 7, world = plan.to === 'mars' ? 'Mars' : 'the Moon', pull = plan.dest.mu / plan.dest.R ** 2 * 1000
-  const tale = !walking ? null : walk.phase === 'out' ? ['Opening the door', `${Math.round(walk.lift)} metres above the ground`] : walk.phase === 'lift' ? ['Going down', 'The crew lift lowers you to the ground'] : !free ? ['First steps', `Your weight here is ${Math.round(pull / 0.0981)}% of normal`]
+  const walking = walk.on, earth = onEarth(), call = Math.round(len(plan.moon(m.land)) / 299792.458 / 60), free = walk.phase === 'free', inHand = walk.flag === 'hand', done = T >= m.land + 7, world = plan.to === 'mars' ? 'Mars' : 'the Moon', pull = plan.dest.mu / plan.dest.R ** 2 * 1000
+  const tale = !walking ? null : earth ? ['On Earth', plan.to === 'mars' ? `Florida, ${call} minutes later` : 'Florida is watching you live'] : walk.phase === 'out' ? ['Opening the door', `${Math.round(walk.lift)} metres above the ground`] : walk.phase === 'lift' ? ['Going down', 'The crew lift lowers you to the ground'] : !free ? ['First steps', `Your weight here is ${Math.round(pull / 0.0981)}% of normal`]
     : walk.planting ? ['Planting the flag', plan.to === 'mars' ? 'The air is thin, so it barely moves' : 'A rod holds it open, as there is no wind'] : walk.far ? ['As far as it is safe', 'Your air is enough for the way back'] : [`Walking on ${world}`, null]
   const shore = mission.view === 'crowd' && T < m.catch + 60 ? (T < -1 ? 'NASA Causeway, 10 km from the pad' : T < 30 ? 'The sound takes 30 seconds to get here' : null) : null
   const noGround = T > m.catch + 60 && T < m.final - 60
@@ -509,7 +530,7 @@ export function LaunchUI({ ready, failed, refresh }) {
           <div><dt>Engines</dt><dd>{v.fire ? `${v.n} of ${back || w.joined ? 33 : 6}` : 'Off'}</dd></div>
           <div><dt>Propellant</dt><dd>{Math.round((v.p / tank) * 100)}%</dd></div>
         </dl>}
-        {walking ? <ul className="spots views">{[['follow', 'Follow'], ['inside', 'Astronaut']].map(([id, name]) => <li key={id}><button aria-pressed={walk.view === id} onClick={act(() => { walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 })}><span>{name}</span></button></li>)}</ul> :
+        {walking ? <ul className="spots views">{[['follow', 'Follow'], ['inside', 'Astronaut'], ['earth', 'Crowd on Earth']].map(([id, name]) => <li key={id}><button aria-pressed={earth ? id === 'earth' : walk.view === id} onClick={act(() => { walk.show = null; walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 })}><span>{name}</span></button></li>)}</ul> :
         <ul className="spots views">{VIEWS.map(([id, name]) => <li key={id}><button disabled={(id === 'ground' || id === 'crowd') && noGround} aria-pressed={mission.view === id} onClick={act(() => { mission.view = id; launchReset() })}><span>{name}</span></button></li>)}</ul>}
         {walking || (done && !mission.playing) || (done && walk.been) ? <div className="actions">
           {!walking ? <button className="cta" onClick={act(stepOut)}>{walk.been ? 'Walk again' : 'Step outside'}</button> : !free ? <button className="cta" onClick={act(skipRide)}>Skip the ride</button> : <button className="cta" disabled={!!walk.planting} onClick={act(inHand ? plantFlag : takeFlag)}>{inHand ? 'Plant the flag' : 'Take the flag'}</button>}

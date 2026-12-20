@@ -107,6 +107,11 @@ function people(t, seconds, level, voices) { // many single hand claps, and whoo
 export function effect(name, level = 0.5) {
   if (!ctx || !on) return; const t = ctx.currentTime + 0.02
   if (name === 'cheer') people(t, 6, level, 26)
+  if (name === 'party') { // thousands of people, and fireworks over the water
+    people(t, 10, level * 0.8, 60)
+    for (const [f, a] of [[700, 0.2], [1500, 0.1]]) { const s = ctx.createBufferSource(), b = band('bandpass', f, 0.6), g = gainOf(0, master); s.buffer = white(); s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * level, t + 0.5); g.gain.setTargetAtTime(a * level * 0.5, t + 3, 2); g.gain.setTargetAtTime(0, t + 8, 1.4); s.connect(b); b.connect(g); g.connect(hall); s.start(t); s.stop(t + 14) }
+    for (let i = 0; i < 18; i++) { const at = t + 1.1 + i * 0.5 + Math.random() * 0.25; burst(at, 1.1, 130, 0.6, 0.8 * level, 'lowpass'); burst(at + 0.3, 0.7, 3200, 0.8, 0.035 * level) }
+  }
   if (name === 'clap') people(t, 4, level * 0.8, 4)
   if (name === 'ignite') { burst(t, 2.6, 220, 0.5, 1.4, 'lowpass'); burst(t, 0.7, 1200, 0.5, 0.35) }
   if (name === 'clunk') { burst(t, 0.5, 160, 0.8, 1.3, 'lowpass'); burst(t, 0.09, 900, 2, 0.5) }

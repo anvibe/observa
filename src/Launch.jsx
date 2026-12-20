@@ -253,8 +253,8 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
   useEffect(() => () => { k.free(); rumble(0); motor(0) }, [k])
 
   useEffect(() => {
-    const el = gl.domElement, pts = new Map(); let pinch = 0
-    const down = (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); pinch = 0; el.classList.add('dragging') }
+    const el = gl.domElement, pts = new Map(); let pinch = 0, tap = null
+    const down = (e) => { tap = pts.size ? null : [e.clientX, e.clientY, performance.now()]; pts.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); pinch = 0; el.classList.add('dragging') }
     const move = (e) => {
       const p = pts.get(e.pointerId); if (!p) return
       if (walk.on) walk.held = 1.5
@@ -263,7 +263,12 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
       if (walk.on) { walk.yaw += dx * 0.005; walk.pitch = clamp(walk.pitch + dy * 0.004, -1.2, 1.35); return }
       mission.yaw -= dx * 0.005; mission.pitch = clamp(mission.pitch + dy * 0.004, -1.4, 1.4)
     }
-    const up = (e) => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) el.classList.remove('dragging') }
+    const up = (e) => {
+      pts.delete(e.pointerId); pinch = 0; if (!pts.size) el.classList.remove('dragging')
+      // A plain tap on the box or on the rover does what the button does
+      const on = e.type === 'pointerup' && tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 10 && performance.now() - tap[2] < 500 && v.spot, b = el.getBoundingClientRect(); tap = null
+      if (on && Math.hypot(e.clientX - b.left - on.x, e.clientY - b.top - on.y) < on.r && ['open', 'drive'].includes(roverCan())) useRover()
+    }
     const wheel = (e) => { e.preventDefault(); launchZoom(Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 16 : 1), -120, 120) * (e.ctrlKey ? 0.01 : 0.0016))) }
     const on = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]
     on.forEach(([n, f]) => el.addEventListener(n, f)); el.addEventListener('wheel', wheel, { passive: false })
@@ -415,9 +420,14 @@ function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
     // Where the box or the rover is, while you are on foot
     const tag = !tv && labels.current.rover
     if (tag) {
-      const boxed = rover.state === 'box', far2 = boxed ? toBox() : toRover(), home = boxed ? rover.home : rover; let ok = walk.on && !!home && walk.phase === 'free' && !rover.ride && !L.party && Number.isFinite(far2) && far2 > (boxed ? 4.3 : 5)
-      if (ok) { const f = siteFrame(plan, w); set3(v.a, rel(add(f.site, add(add(mul(f.e, home.x), f.u, k.ground(home.x, home.z) + (boxed ? 2.5 : 2.3)), f.n, -home.z), M))).project(camera); ok = v.a.z < 1 && Math.abs(v.a.x) < 1 && Math.abs(v.a.y) < 0.9 }
-      tag.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { tag.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`; const text = `Rover, ${Math.round(far2)} m`; if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text }
+      const boxed = rover.state === 'box', far2 = boxed ? toBox() : toRover(), home = boxed ? rover.home : rover; const can = roverCan(), near = can === 'open' || can === 'drive'; let ok = walk.on && !!home && walk.phase === 'free' && !rover.ride && !L.party && Number.isFinite(far2)
+      v.spot = null; tag.classList.toggle('near', ok && near)
+      if (ok) {
+        const f = siteFrame(plan, w), at = (up) => rel(add(f.site, add(add(mul(f.e, home.x), f.u, k.ground(home.x, home.z) + up), f.n, -home.z), M)), mid = at(1), d = len(mid)
+        set3(v.a, mid).project(camera); if (v.a.z < 1) v.spot = { x: ((v.a.x + 1) / 2) * size.width, y: ((1 - v.a.y) / 2) * size.height, r: Math.max(44, ((2 / d) * size.height) / 2 / Math.tan((camera.fov * Math.PI) / 360)) }
+        set3(v.a, at(boxed ? 2.5 : 2.3)).project(camera); if (near) v.a.y = Math.min(v.a.y, 0.72) // in reach, its name stays on screen
+        ok = v.a.z < 1 && Math.abs(v.a.x) < 1 && Math.abs(v.a.y) < 0.9 }
+      tag.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { tag.style.transform = `translate(${((v.a.x + 1) / 2) * size.width}px, ${((1 - v.a.y) / 2) * size.height}px)`; const text = near ? (boxed ? 'Open the box' : 'Drive the rover') : `Rover, ${Math.round(far2)} m`; if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text }
     }
 
     if (L.cabin) {

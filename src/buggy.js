@@ -27,13 +27,13 @@ export function makeBox() {
   solid(g, [[frame, block(2 * X + 0.1, 0.1, 2 * Z + 0.1, 0, F - 0.05, 0), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => block(0.34, 0.1, 0.34, a * (X - 0.15), 0.05, b * (Z - 0.15))))], [foil, block(2 * X - 0.1, 0.06, 2 * Z - 0.1, 0, F - 0.11, 0)]])
   const lamps = Array.from({ length: BOLTS }, () => std('#3a3c40', 0.5, 0, { emissive: '#ffae45', emissiveIntensity: 0 }))
   // Each wall turns about its lower edge. Built standing, with +Z outwards
-  const wall = (w, turn, dist) => {
-    const hinge = part(g); hinge.rotation.y = turn; const p = part(hinge, 0, F, dist), n = Math.max(2, Math.round(w / 0.8)), ribs = Array.from({ length: n + 1 }, (_, i) => block(0.07, H, 0.05, -w / 2 + 0.035 + (i * (w - 0.07)) / n, H / 2, 0.035))
+  const wall = (w, turn, dist, plain) => {
+    const hinge = part(g); hinge.rotation.y = turn; const p = part(hinge, 0, F, dist), n = Math.max(2, Math.round(w / 0.8)), ribs = Array.from({ length: n + 1 }, (_, i) => block(0.07, H, 0.05, -w / 2 + 0.035 + (i * (w - 0.07)) / n, H / 2, 0.035)).filter((_, i) => i !== plain) // a missing rib leaves a smooth panel for the name
     solid(p, [[shell, block(w, H, 0.06, 0, H / 2, 0)], [frame, ...ribs, block(w, 0.08, 0.06, 0, 0.04, 0.035), block(w, 0.08, 0.06, 0, H - 0.04, 0.035), block(0.62, 0.2, 0.05, 0, H - 0.2, 0.045)], [inside, block(w - 0.12, H - 0.12, 0.02, 0, H / 2, -0.035)], [amber, block(w - 0.14, 0.05, 0.02, 0, 0.14, 0.06), ...[-1, 1].map((s) => block(0.12, 0.12, 0.08, s * (w / 2 - 0.12), H - 0.14, 0.05))]])
     lamps.forEach((m, i) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 20).rotateX(Math.PI / 2), m); o.position.set((i - (BOLTS - 1) / 2) * 0.135, H - 0.2, 0.08); p.add(o) }); return p
   }
-  const front = wall(2 * X, 0, Z), back = wall(2 * X, Math.PI, Z), left = wall(2 * Z, Math.PI / 2, X), right = wall(2 * Z, -Math.PI / 2, X)
-  for (const p of [left, right]) { const s = sign('OBSERVA', 2.5, 0.62, logo); s.position.set(0, 0.8, 0.066); p.add(s) }
+  const front = wall(2 * X, 0, Z), back = wall(2 * X, Math.PI, Z), left = wall(2 * Z, Math.PI / 2, X, 1), right = wall(2 * Z, -Math.PI / 2, X, 1)
+  for (const p of [left, right]) { const s = sign('OBSERVA', 1.98, 0.49, logo); s.position.set(-0.55, 0.85, 0.036); p.add(s) }
   const lid = part(back, 0, H, 0); solid(lid, [[shell, block(2 * X + 0.06, 0.06, 2 * Z + 0.06, 0, 0.03, -Z)], [frame, ...[-1, 0, 1].map((i) => block(2 * X, 0.05, 0.07, 0, 0.075, -Z + i * (Z - 0.1)))], [inside, block(2 * X - 0.1, 0.02, 2 * Z - 0.1, 0, -0.005, -Z)]])
   const flat = Math.PI / 2 + Math.asin((F - 0.05) / H)
   g.update = () => { const w = rover.walls * flat; for (const p of [front, back, left, right]) p.rotation.x = w; lid.rotation.x = rover.lid * Math.PI / 2; lamps.forEach((m, i) => { m.emissiveIntensity = i < rover.bolts ? 2.2 : 0.04 }) }

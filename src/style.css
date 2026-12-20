@@ -207,7 +207,7 @@ dl div, .spots button { display: flex; justify-content: space-between; gap: 8px;
 .mark::before { content: ''; position: absolute; width: 5px; height: 5px; margin: -2.5px; border: 1px solid #fff; background: rgba(0, 0, 0, .4); }
 .mark span { position: absolute; left: 11px; top: -8px; white-space: nowrap; text-shadow: 0 0 4px #000, 0 0 10px #000; }
 .mark.on::before { background: var(--amber); border-color: var(--amber); }
-body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
+body:has(.ui[data-hidden='true']) .marks:not(:has(.near)) { opacity: 0; }
 body:has(.ui[data-hidden='true']) .mark { pointer-events: none; }
 .hint { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); text-align: center; font-size: 13px; color: #d8d6d1; text-shadow: 0 0 8px #000; pointer-events: none; opacity: 0; animation: hint 3.2s; }
 @keyframes hint { 0%, 100% { opacity: 0; } 20%, 75% { opacity: 1; } }

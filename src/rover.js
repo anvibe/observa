@@ -3,7 +3,7 @@
 import { walk, EDGE } from './walk.js'
 
 export const BOX = { half: [1.15, 1.65], high: 1.7, floor: 0.2 }, BOLTS = 4, WHEEL = 0.41, AXLE = 1.15, TRACK = 0.88, ROLL = 5.4, TRACKS = 2600
-const TOP = 9, BACK = 2.6, REACH = 4.3, STEP_IN = 3.3, SEAT = 0.42
+const TOP = 9, BACK = 2.6, REACH = 7, STEP_IN = 4.5, SEAT = 0.42
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
 const round = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 

@@ -12,6 +12,7 @@ const aboard = () => { open(); walk.x = rover.x + Math.cos(rover.heading) * 2.2;
 test('the box only opens from close by, and nothing stands in the way of it', () => {
   resetWalk(); startWalk(0.7); run(1); assert.equal(roverCan(), null); skipRide(); run(0.1); assert.equal(roverCan(), null); assert.ok(toBox() > 8 && toBox() < 20)
   atBox(); assert.equal(roverCan(), 'open')
+  { const b = boxAt(0.7); for (const [d, can] of [[6, 'open'], [8, null]]) { walk.x = b.x + d; walk.z = b.z; assert.equal(roverCan(), can, `${d} m away`) } }
   for (const mars of [false, true]) for (const out of [0, 2, 4]) { const b = boxAt(out); for (const [x, z, r] of blocks(out, stones(mars))) assert.ok(Math.hypot(x - b.x, z - b.z) > r + 3, 'clear round the box'); assert.ok(cleared(out, b.x, b.z)) }
 })
 test('every bolt needs the dot in the arc, and a miss makes the arc wider', () => {

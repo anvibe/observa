@@ -1,0 +1,13 @@
+:root { --amber: #e5a84b; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #000; }
+body { font: 400 14px/1.4 'Figtree Variable', system-ui, sans-serif; color: #f1f0ed; -webkit-font-smoothing: antialiased; }
+canvas { position: fixed; inset: 0; touch-action: none; cursor: grab; }
+#vr { position: fixed; left: 0; right: 0; bottom: 0; padding: 90px 28px 28px; display: grid; justify-items: start; gap: 10px; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); pointer-events: none; }
+h1 { font-size: 28px; font-weight: 400; }
+p { max-width: 46ch; color: #c9c7c2; }
+button { font: 600 14px/1 'Figtree Variable', system-ui, sans-serif; height: 44px; padding: 0 24px; border: 0; border-radius: 0; background: var(--amber); color: #000; cursor: pointer; pointer-events: auto; }
+button:focus-visible { outline: 1px solid var(--amber); outline-offset: 4px; }
+#result { color: var(--amber); }
+small { font-size: 11px; color: #a3a19d; }
+[hidden] { display: none !important; }

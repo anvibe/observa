@@ -286,3 +286,53 @@ body:has(.ui[data-hidden='true']) .marks { opacity: 0; }
   .sheet p { font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
   .sheet .shut { position: absolute; z-index: 1; right: calc(var(--edge) - 12px); top: 8px; width: 44px; height: 44px; display: grid; place-items: center; }
 }
+
+/* The app's opening, introduction and offer */
+.splash { position: fixed; inset: 0; z-index: 20; background: #000; overflow: hidden; }
+.splash svg { position: absolute; left: 50%; top: 46%; width: 120px; height: 120px; margin: -60px; overflow: visible; fill: var(--text); }
+.splash svg > circle { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.splash p { position: absolute; left: 0; right: 0; top: 57%; text-align: center; font-size: 17px; letter-spacing: .28em; text-indent: .28em; }
+.welcome { --edge: 20px; position: fixed; inset: 0; z-index: 10; font-size: 15px; line-height: 1.45; overflow: hidden; animation: arrive .7s; }
+.welcome::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .82) 40%, #000 72%); pointer-events: none; }
+.welcome .scene { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .9s; }
+.welcome .scene[data-on='true'] { opacity: 1; }
+.welcome .scene img { display: block; width: 100%; height: auto; }
+.welcome .scene span { position: absolute; left: 53.5%; top: calc(40.5vw - 10px); color: var(--amber); font-size: 14px; }
+.welcome .low { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; padding: 0 var(--edge) max(26px, calc(env(safe-area-inset-bottom) + 6px)); outline: none; }
+.welcome h2 { font-size: 30px; line-height: 1.15; text-wrap: balance; }
+.welcome .words { min-height: 112px; animation: arrive .7s; }
+.welcome .low p { margin-top: 10px; color: #bdbbb6; }
+.welcome .steps { position: relative; height: 20px; margin: 26px 0 22px; background: linear-gradient(rgba(255, 255, 255, .32), rgba(255, 255, 255, .32)) 0 50% / 100% 1px no-repeat; }
+.welcome .steps i { position: absolute; top: 5px; width: 1px; height: 10px; background: rgba(255, 255, 255, .5); }
+.welcome .steps i:nth-child(4) { translate: -1px; }
+.welcome .steps b { position: absolute; top: 0; width: 2px; height: 20px; background: var(--amber); transition: left .6s cubic-bezier(.3, 1.2, .4, 1); }
+.welcome .pair { display: flex; gap: 10px; }
+.welcome .pair button { height: 50px; padding: 0 16px; font-size: 15px; }
+.welcome .pair .cta { flex: 1; width: auto; }
+.welcome .cta:disabled { opacity: .6; }
+.welcome .skip { position: absolute; z-index: 2; right: 8px; top: env(safe-area-inset-top, 0px); min-width: 44px; min-height: 44px; padding: 0 12px; }
+.welcome[data-city]::after { inset: 0; background: rgba(0, 0, 0, .78); }
+.welcome[data-city] .scene span { display: none; }
+.welcome .picker { z-index: 1; translate: -50% 0; top: calc(env(safe-area-inset-top, 0px) + 84px); }
+.welcome dl { font-size: 15px; margin-top: 16px; }
+.welcome dl div { gap: 16px; padding: 11px 0; }
+.welcome dd { margin: 0; color: var(--soft); }
+.welcome .low dl + p { margin: 14px 0 16px; }
+.welcome .low .note-line { margin: 0; color: var(--amber); font-size: 13.5px; }
+.welcome .note-line:not(:empty) { padding-top: 12px; }
+.welcome .small { display: flex; gap: 22px; margin: 6px 0 -10px; font-size: 13px; color: var(--soft); }
+.welcome .small > * { min-height: 44px; display: flex; align-items: center; }
+.welcome .shut { position: absolute; z-index: 2; right: 8px; top: env(safe-area-inset-top, 0px); width: 44px; height: 44px; display: grid; place-items: center; }
+.welcome.full { background: #000; }
+.welcome.over { background: rgba(0, 0, 0, .45); animation-duration: .3s; }
+.welcome.over::after { display: none; }
+.welcome.over .low { max-width: none; background: #0a0a0a; border-top: 1px solid var(--line); padding-top: 26px; animation: rise .4s cubic-bezier(.2, .9, .3, 1); }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(100%); } }
+@media (min-width: 820px) {
+  .welcome .low { margin: 0; left: 32px; right: auto; width: 520px; }
+  .welcome.over .low { left: 50%; translate: -50% 0; width: 520px; border: 1px solid var(--line); border-bottom: 0; }
+  .welcome .scene img { height: 100%; object-fit: cover; object-position: 50% 25%; }
+  .welcome .scene span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .welcome, .welcome * { animation: none !important; } }

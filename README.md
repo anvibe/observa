@@ -19,6 +19,8 @@ A digital observatory: the Sun, Earth, the Moon, Mars and Venus, lit and turned 
 - `src/walk.js`: the ride down, walking and the flag; `src/astronaut.js`: the astronaut, lift, flag and stones
 - `src/night.js`, `src/Tonight.jsx`: what is visible tonight, and the sky view
 - `src/feeds.js`, `src/Live.jsx`: live satellite photographs and the time-lapse
+- `src/Welcome.jsx`: the iOS app's opening, introduction and paywall; `src/store.js`: the one purchase. The web version has neither and stays free. `npm run dev` with `?app` shows them in a browser, with a pretend shop
+- `ios/App/App/StorePlugin.swift`: the purchase (`com.anvibe.observa.flights`), kept by Apple; `PlacePlugin.swift`: the location; `Observa.storekit`: a test shop used when the app is run from Xcode
 - `scripts/terrain.py`: how elevation and imagery became `public/terrain`
 - `scripts/textures.py`: how the source maps became `public/textures`
 

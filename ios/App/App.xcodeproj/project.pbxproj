@@ -17,6 +17,8 @@
 		9575E845302683A8004C1ED7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E844302683A6004C1ED7 /* App.swift */; };
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
+		A0B5E7A1300000000000C005 /* PlacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B5E7A1300000000000C004 /* PlacePlugin.swift */; };
+		A0B5E7A1300000000000C002 /* StorePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B5E7A1300000000000C001 /* StorePlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +33,9 @@
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A0B5E7A1300000000000C004 /* PlacePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePlugin.swift; sourceTree = "<group>"; };
+		A0B5E7A1300000000000C001 /* StorePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorePlugin.swift; sourceTree = "<group>"; };
+		A0B5E7A1300000000000C003 /* Observa.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Observa.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +74,9 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
+				A0B5E7A1300000000000C004 /* PlacePlugin.swift */,
+				A0B5E7A1300000000000C001 /* StorePlugin.swift */,
+				A0B5E7A1300000000000C003 /* Observa.storekit */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
@@ -162,6 +170,8 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
+				A0B5E7A1300000000000C005 /* PlacePlugin.swift in Sources */,
+				A0B5E7A1300000000000C002 /* StorePlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

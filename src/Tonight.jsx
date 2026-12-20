@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import * as A from 'astronomy-engine'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { TARGETS, observerAt, nightWindow, sightings, altAz, skyMatrix, direction, compass, height, moonName, loadCities, findCities, nearestCity } from './night.js'
 import { bodyState } from './astro.js'
 import { loadTexture } from './textures.js'
@@ -293,8 +294,19 @@ export function TonightStage({ tonight }) {
   )
 }
 
-function PlacePicker({ tonight }) {
-  const [text, setText] = useState(''), [data, setData] = useState(null), [at, setAt] = useState(0), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
+const Place = Capacitor.isNativePlatform() && registerPlugin('Place')
+const position = () => Place ? Place.now() : new Promise((done, fail) => navigator.geolocation.getCurrentPosition(({ coords }) => done(coords), fail, { timeout: 12000, maximumAge: 6e5 }))
+// Your place, rounded to about a kilometre and named after the nearest city. It stays on this device
+export async function whereAmI() {
+  if (!Place && !navigator.geolocation) throw new Error('This browser cannot share a location. Type a city instead.')
+  const { latitude, longitude } = await position().catch(() => { throw new Error('Your location was not shared. Type a city instead.') })
+  const lat = Math.round(latitude * 100) / 100, lon = Math.round(longitude * 100) / 100
+  const city = nearestCity(await loadCities().catch(() => ({ cities: [], zones: [] })), lat, lon)
+  return { name: city ? city.name : 'your location', lat, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }
+}
+
+export function PlacePicker({ onPlace, onCancel, note: first = '' }) {
+  const [text, setText] = useState(''), [data, setData] = useState(null), [at, setAt] = useState(0), [note, setNote] = useState(first), [busy, setBusy] = useState(false)
   const input = useRef(), alive = useRef(true)
   useEffect(() => {
     alive.current = true; if (!matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true }) // on a phone the keyboard would cover the choices
@@ -304,19 +316,14 @@ function PlacePicker({ tonight }) {
   const found = useMemo(() => (data ? findCities(data, text) : []), [data, text])
   const country = useMemo(() => new Intl.DisplayNames(undefined, { type: 'region' }), [])
   const locate = () => {
-    if (!navigator.geolocation) { setNote('This browser cannot share a location. Type a city instead.'); return }
     setBusy(true); setNote('')
-    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-      const lat = Math.round(coords.latitude * 100) / 100, lon = Math.round(coords.longitude * 100) / 100
-      const city = nearestCity(await loadCities().catch(() => ({ cities: [], zones: [] })), lat, lon)
-      if (alive.current) tonight.setPlace({ name: city ? city.name : 'your location', lat, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })
-    }, () => { if (alive.current) { setBusy(false); setNote('Your location was not shared. Type a city instead.') } }, { timeout: 12000, maximumAge: 6e5 })
+    whereAmI().then((p) => alive.current && onPlace(p), (e) => { if (alive.current) { setBusy(false); setNote(e.message) } })
   }
   const key = (e) => {
     if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setAt((at + 1) % found.length) }
     else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setAt((at + found.length - 1) % found.length) }
-    else if (e.key === 'Enter' && found[at]) { e.preventDefault(); tonight.setPlace(found[at]) }
-    else if (e.key === 'Escape' && tonight.place) { e.stopPropagation(); tonight.setPicking(false) }
+    else if (e.key === 'Enter' && found[at]) { e.preventDefault(); onPlace(found[at]) }
+    else if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel() }
   }
   return (
     <section className="picker" aria-labelledby="picker-title">
@@ -327,11 +334,11 @@ function PlacePicker({ tonight }) {
         <input ref={input} type="text" placeholder="Or type a city" aria-label="City" autoComplete="off" spellCheck="false" role="combobox" aria-expanded={found.length > 0} aria-controls="cities" aria-autocomplete="list"
           aria-activedescendant={found[at] ? `city-${at}` : undefined} value={text} onChange={(e) => { setText(e.target.value); setAt(0); setNote('') }} onKeyDown={key} />
         <ul id="cities" role="listbox" aria-label="Cities">
-          {found.map((c, i) => <li key={`${c.name}${c.lat}${c.lon}`} id={`city-${i}`} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => tonight.setPlace(c)}><span>{c.name}</span><em>{country.of(c.country)}</em></li>)}
+          {found.map((c, i) => <li key={`${c.name}${c.lat}${c.lon}`} id={`city-${i}`} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => onPlace(c)}><span>{c.name}</span><em>{country.of(c.country)}</em></li>)}
         </ul>
       </div>
       <p className="hint" role="status">{note || (data && text.trim().length > 1 && !found.length ? 'No city found. Try a larger one nearby.' : '')}</p>
-      {tonight.place && <button className="quiet" onClick={() => tonight.setPicking(false)}>Cancel</button>}
+      {onCancel && <button className="quiet" onClick={onCancel}>Cancel</button>}
     </section>
   )
 }
@@ -341,7 +348,7 @@ export function TonightUI({ tonight, onObserve }) {
   const tz = place?.tz
   const clock = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: tz }), [tz])
   const day = useMemo(() => new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz }), [tz])
-  if (picking || !sight) return <PlacePicker tonight={tonight} />
+  if (picking || !sight) return <PlacePicker onPlace={tonight.setPlace} onCancel={place && (() => tonight.setPicking(false))} />
 
   const { best } = sight, t = night.t, at = clamp(((t - win.start) / (win.end - win.start)) * 100, 0, 100)
   const nowIn = inWindow(win, Date.now())

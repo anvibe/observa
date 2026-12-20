@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import { BODIES, indexOf } from './bodies.js'
 import { bodyState, latLonToLocal } from './astro.js'
-import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced, notch } from './sim.js'
+import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced, resting } from './sim.js'
 import { loadTexture } from './textures.js'
 import * as S from './shaders.js'
 
@@ -56,6 +56,7 @@ function Body({ id, onError }) {
     Promise.all(entries.map(([k, args]) => loadTexture(...args).then((t) => { uniforms[k].value = t })))
       .then(() => {
         gsap.to(uniforms.uReady, { value: 1, duration: 1.4, ease: 'power2.out' })
+        if (id === sim.body) sim.shown = true
         if (id === 'moon' && gl.capabilities.maxTextureSize >= 8192 && !smallScreen())
           loadTexture('moon_8k').then((t) => { uniforms.uMap.value = t }).catch(() => {})
       })
@@ -148,12 +149,9 @@ function Rig() {
   const q = useMemo(() => new THREE.Quaternion(), [])
 
   useEffect(() => {
-    const portrait = size.width < 820
-    // The body fills this share of the half-height at rest
-    const share = Math.min(portrait ? 0.4 : 0.685, 0.8 * (size.width / size.height))
+    const { share, lift } = resting(size.width, size.height)
     const old = sim.fit
     sim.fit = 1 / Math.sin(Math.atan(share * Math.tan((FOV / 2) * Math.PI / 180)))
-    const lift = portrait ? 0.17 - notch() / 2 / size.height : 0.035
     camera.setViewOffset(size.width, size.height, 0, size.height * lift, size.width, size.height)
     if (!intro.current) {
       intro.current = true

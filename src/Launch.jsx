@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import * as A from 'astronomy-engine'
 import { ROCKET, PAD, RE, add, sub, mul, dot, cross, unit, len, enu } from './flight.js'
 import { loopOf, marsAir } from './mars.js'
+import { ask } from './store.js'
 import { mission, PLACES, VIEWS, flyTo, prepare, jump, advance, partAt, rate, clock, showAt } from './mission.js'
 import * as S from './space.js'
 import { makeShip, makeBooster, makePad, makeMaterials, makeHeat } from './rocket.js'
@@ -435,9 +436,9 @@ export function walkKey(e) {
 
 export const launchZoom = (f) => { if (walk.on) return footZoom(f); mission.zoom = clamp(mission.zoom * f, 0.3, 4) }
 export const launchReset = () => walk.on ? Object.assign(walk, { yaw: walk.heading, pitch: 0.16, zoom: 1 }) : Object.assign(mission, { yaw: 0, pitch: 0, zoom: 1 })
-export const launchToggle = () => { if (!mission.plan) return; if (walk.on) leaveWalk(); if (!mission.playing && mission.s >= mission.total - 0.01) jump(0); mission.playing = !mission.playing; if (mission.playing) startSound() }
+export const launchToggle = () => { if (!mission.plan || !ask()) return; if (walk.on) leaveWalk(); if (!mission.playing && mission.s >= mission.total - 0.01) jump(0); mission.playing = !mission.playing; if (mission.playing) startSound() }
 const startSound = () => { if (flightSound()) wakeVoice() }
-export const launchGo = (s) => { jump(s); launchReset() }
+export const launchGo = (s) => { if (!ask()) return false; jump(s); launchReset(); return true }
 
 export function LaunchStage({ onReady, onFail }) {
   const [data, setData] = useState(null), [drawn, setDrawn] = useState(false), labels = useRef({})
@@ -530,7 +531,7 @@ export function LaunchUI({ ready, failed, refresh }) {
   const noGround = T > m.catch + 60 && T < m.final - 60, landed = walking || (done && !mission.playing) || (done && walk.been)
   const views = walking ? [['follow', 'Follow'], ['inside', 'Astronaut'], ['earth', 'Crowd on Earth']].map(([id, name]) => [name, () => { walk.show = null; walk.view = id; walk.zoom = 1; walk.pitch = id === 'inside' ? 0.05 : 0.16 }, earth ? id === 'earth' : walk.view === id])
     : VIEWS.map(([id, name]) => [name, () => { mission.view = id; launchReset() }, mission.view === id, (id === 'ground' || id === 'crowd') && noGround])
-  const phases = mission.phases.map((p) => [p.name, () => { launchGo(mission.parts.find((x) => x.phase === p.id).s); mission.playing = true; startSound() }, p.id === part.phase])
+  const phases = mission.phases.map((p) => [p.name, () => { if (launchGo(mission.parts.find((x) => x.phase === p.id).s)) { mission.playing = true; startSound() } }, p.id === part.phase])
   const second = walking ? ['See the ship', leaveWalk] : landed ? [over ? 'Fly again' : 'Continue', launchToggle] : [mission.real ? 'Back to short version' : 'Watch in real time', () => { mission.real = !mission.real }, mission.real]
   const dots = <button className="dots" aria-label="More options" aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}>{ICONS.dots}</button>
   const groups = [['Camera', views], ...(walking ? [] : [['Jump to', phases], ['Fly to', PLACES.map(([id, name]) => [name, () => flyTo(id), mission.to === id])]]), ['More', [second, ['Reset view', launchReset]]]].map(([name, items]) => [name, items.map(([label, run, ...rest]) => [label, act(run), ...rest])])
@@ -579,7 +580,7 @@ export function LaunchUI({ ready, failed, refresh }) {
             <span className="when" style={{ left: `${atS}%` }}>{idle ? 'Ready' : part.title}</span>
             <div className="ticks" />{mission.phases.map((p) => <i key={p.id} className="tick" style={{ left: `${(mission.parts.find((x) => x.phase === p.id).s / mission.total) * 100}%` }} />)}
             <b style={{ left: `${atS}%` }} />
-            <input type="range" aria-label="Flight" aria-valuetext={`${part.title}, ${clock(T)}`} min={0} max={1000} value={Math.round(atS * 10)} onChange={(e) => { jump((e.target.value / 1000) * mission.total); refresh() }} />
+            <input type="range" aria-label="Flight" aria-valuetext={`${part.title}, ${clock(T)}`} min={0} max={1000} value={Math.round(atS * 10)} onChange={(e) => { if (ask()) jump((e.target.value / 1000) * mission.total); refresh() }} />
             <time>{date.format(plan.t0 + T * 1000)}</time>
           </div>
           <button aria-label="Next part" onClick={act(() => { const i = mission.parts.indexOf(part); launchGo(mission.parts[Math.min(mission.parts.length - 1, i + 1)].s) })}>{ICONS.next}</button>

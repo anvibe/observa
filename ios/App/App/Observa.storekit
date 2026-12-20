@@ -1,0 +1,21 @@
+{
+  "appPolicies" : { "eula" : "", "policies" : [ { "locale" : "en_US", "policyText" : "", "policyURL" : "" } ] },
+  "identifier" : "0B5E7A11",
+  "nonRenewingSubscriptions" : [ ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "6A1F0C01",
+      "localizations" : [
+        { "description" : "Fly to the Moon and Mars, walk and plant your flag", "displayName" : "The whole flight", "locale" : "en_US" }
+      ],
+      "productID" : "com.anvibe.observa.flights",
+      "referenceName" : "Flights",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : { "_failTransactionsEnabled" : false, "_locale" : "en_US", "_storefront" : "ITA", "_storeKitErrors" : [ ] },
+  "subscriptionGroups" : [ ],
+  "version" : { "major" : 4, "minor" : 0 }
+}

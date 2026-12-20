@@ -64,5 +64,10 @@ export function travel(id) {
 
 export const rangeOf = () => BODIES[indexOf(sim.body)].range
 
+// Where a body rests on screen: its share of the half-height, how far it is lifted, then the middle and radius in pixels
+export function resting(w, h) {
+  const portrait = w < 820, share = Math.min(portrait ? 0.4 : 0.685, 0.8 * (w / h)), lift = portrait ? 0.17 - notch() / 2 / h : 0.035
+  return { share, lift, y: h / 2 - h * lift, r: (share * h) / 2 }
+}
 // Height hidden by an iPhone's notch. On phones the sky is drawn this much lower, so it stays clear of the tabs
 export const notch = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--notch')) || 0

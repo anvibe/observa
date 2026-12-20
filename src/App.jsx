@@ -13,6 +13,8 @@ import { TARGETS } from './night.js'
 import { LaunchStage, LaunchUI, launchZoom, launchToggle, launchGo, walkKey } from './Launch.jsx'
 import { walk, leaveWalk } from './walk.js'
 import { mission } from './mission.js'
+import { Splash, Intro, Paywall, seen, setSeen } from './Welcome.jsx'
+import { store } from './store.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
 
 const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -42,6 +44,7 @@ export default function App() {
   const [, tick] = useState(0)
   const [flight, setFlight] = useState('wait') // wait, ready or failed
   const ui = useRef()
+  const [welcome, setWelcome] = useState(() => (store.app ? 'splash' : null)) // splash, intro, offer, then nothing
   const body = BODIES[indexOf(bodyId)]
 
   // The render loop owns time; the interface samples it
@@ -65,6 +68,9 @@ export default function App() {
     addEventListener('hashchange', change)
     return () => removeEventListener('hashchange', change)
   }, [])
+  const enter = (to) => { setSeen(); setWelcome(null); if (to) location.hash = to }
+  const { owned, offer } = store, covered = !!welcome || offer
+  useEffect(() => { if (owned && welcome === 'offer') enter('launch') }, [owned, welcome])
   const openLive = (id) => { if (live.feed.body !== id) live.select(id === 'sun' ? 'corona' : 'americas'); location.hash = 'live' }
   const openObserve = (id) => { location.hash = 'observe'; if (id !== sim.body) go(id) }
 
@@ -137,7 +143,7 @@ export default function App() {
 
   useEffect(() => {
     const key = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (covered || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target.matches?.('input[type=text]')) return
       if (tab === 'launch' && walkKey(e)) return
       const onControl = e.target.closest?.('button, a, input')
@@ -195,7 +201,7 @@ export default function App() {
         ))}
       </div>
 
-      <div className="ui" ref={ui} data-hidden={hidden} data-tab={tab} data-walk={(tab === 'launch' && walk.on) || undefined} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden}>
+      <div className="ui" ref={ui} data-hidden={hidden || !!welcome} data-tab={tab} data-walk={(tab === 'launch' && walk.on) || undefined} data-close={onGround || tab === 'tonight' || tab === 'launch' || (tab === 'live' ? live.view.zoom > 1.35 : sim.dist < sim.fit * 0.82)} inert={hidden || covered}>
         <div className="shade" />
         <header>
           <h1 className="logo">
@@ -288,6 +294,11 @@ export default function App() {
         </div>
         </>}
       </div>
+
+      {welcome === 'splash' && <Splash short={seen()} onDone={() => setWelcome(seen() ? null : 'intro')} />}
+      {welcome === 'intro' && <Intro tonight={tonight} onDone={() => (owned ? enter('observe') : setWelcome('offer'))} />}
+      {welcome === 'offer' && <Paywall onLater={() => enter('observe')} />}
+      {!welcome && offer && <Paywall sheet onLater={() => { store.offer = false; tick((n) => n + 1) }} />}
     </>
   )
 }

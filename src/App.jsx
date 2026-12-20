@@ -15,6 +15,7 @@ import { walk, leaveWalk } from './walk.js'
 import { mission } from './mission.js'
 import { Splash, Intro, Paywall, seen, setSeen } from './Welcome.jsx'
 import { store } from './store.js'
+import { forgetTextures } from './textures.js'
 import { useLive, LiveStage, LiveUI } from './Live.jsx'
 
 const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -44,6 +45,19 @@ export default function App() {
   const [, tick] = useState(0)
   const [flight, setFlight] = useState('wait') // wait, ready or failed
   const ui = useRef()
+  // A phone short of graphics memory restarts its graphics: the shapes return, the pictures do not. Draw the view afresh, but never in a loop
+  const [life, setLife] = useState(0), resume = useRef(false)
+  useEffect(() => {
+    let wait, times = []
+    const back = () => {
+      clearTimeout(wait); wait = setTimeout(() => {
+        times = [...times.filter((t) => performance.now() - t < 60000), performance.now()]; if (times.length > 3) return
+        resume.current = mission.playing; forgetTextures(); setLife((n) => n + 1)
+      }, 200)
+    }
+    addEventListener('webglcontextrestored', back, true)
+    return () => { clearTimeout(wait); removeEventListener('webglcontextrestored', back, true) }
+  }, [])
   const [welcome, setWelcome] = useState(() => (store.app ? 'splash' : null)) // splash, intro, offer, then nothing
   const body = BODIES[indexOf(bodyId)]
 
@@ -189,11 +203,11 @@ export default function App() {
 
   return (
     <>
-      <div className="stage" data-off={tab !== 'observe'}><Scene onError={setError} paused={tab !== 'observe' || (onGround && landed)} /></div>
-      {onGround && <GroundStage place={place} onReady={setLanded} onFail={(id) => { setError(id); setSpot(null) }} />}
+      <div className="stage" data-off={tab !== 'observe'}><Scene key={life} onError={setError} paused={tab !== 'observe' || (onGround && landed)} /></div>
+      {onGround && <GroundStage key={'g' + life} place={place} onReady={setLanded} onFail={(id) => { setError(id); setSpot(null) }} />}
       {tab === 'live' && <LiveStage live={live} />}
-      {tab === 'tonight' && <TonightStage tonight={tonight} />}
-      {tab === 'launch' && <LaunchStage key={mission.to} onReady={(ok) => setFlight(ok ? 'ready' : 'wait')} onFail={() => setFlight('failed')} />}
+      {tab === 'tonight' && <TonightStage key={'t' + life} tonight={tonight} />}
+      {tab === 'launch' && <LaunchStage key={mission.to + life} onReady={(ok) => { setFlight(ok ? 'ready' : 'wait'); if (ok && resume.current) { resume.current = false; mission.playing = true } }} onFail={() => setFlight('failed')} />}
 
       <div className="marks" aria-hidden="true" hidden={tab !== 'observe' || onGround}>
         {body.landmarks.map(({ name }, i) => (

@@ -5,7 +5,7 @@ import gsap from 'gsap'
 import { BODIES, indexOf } from './bodies.js'
 import { bodyState, latLonToLocal } from './astro.js'
 import { sim, simDate, SPACING, MIN_DIST, MAX_DIST, stopCamera, rangeOf, reduced, resting } from './sim.js'
-import { loadTexture, loadWindow, freeWindow, windowAt } from './textures.js'
+import { loadTexture, loadWindow, freeWindow, windowAt, smallScreen } from './textures.js'
 import * as S from './shaders.js'
 
 const FOV = 30
@@ -21,7 +21,6 @@ const AIR = {
   mars: { color: [0.55, 0.3, 0.2], scale: 1.012, edge: 0.155, power: 2.4 },
   venus: { color: [0.9, 0.7, 0.42], scale: 1.018, edge: 0.19, power: 2.2 },
 }
-const smallScreen = () => Math.min(innerWidth, innerHeight) < 600
 
 // R3F copies the uniforms it is given, so materials that change every frame are built by hand
 const useShader = (params) => useMemo(() => new THREE.ShaderMaterial(params), [])

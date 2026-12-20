@@ -4,7 +4,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { siteVertex, siteFragment } from './space.js'
 
 export const SPAN = 2250 // width of the detailed ground
-const PHOTO = 36000 // width of the satellite photo
 // Traced on a 1024 px crop of the photo
 const at = (list) => list.map(([x, y]) => [(x - 512) / 0.455, (y - 512) / 0.455])
 export const RING = at([[390, 350], [455, 328], [590, 328], [640, 350], [700, 385], [718, 425], [718, 520], [690, 590], [640, 660], [590, 695], [440, 690], [395, 665], [350, 580], [310, 510], [308, 400], [325, 380]])
@@ -26,13 +25,12 @@ export function canGrow(x, z, [r, g, b]) {
   return ROADS.every((w) => gap(x, z, w) > 14) && gap(x, z, CRAWLER) > 38 && gap(x, z, CARS) > 60 && Math.hypot(x - 8, z - 500) > 90
 }
 
-function paintGround(photo, size) {
-  const c = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = c.getContext('2d'), k = size / SPAN, rnd = random(5)
-  const s = (photo.width * SPAN) / PHOTO, o = (photo.width - s) / 2
+function paintGround(photo, size, small) {
+  const c = Object.assign(document.createElement('canvas'), { width: size, height: size }), x = c.getContext('2d', { willReadFrequently: small }), k = size / SPAN, rnd = random(5)
   x.imageSmoothingQuality = 'high'
-  x.save(); x.translate(0, size); x.scale(1, -1); x.drawImage(photo, o, o, s, s, 0, 0, size, size); x.restore() // the photo is kept upside down for the graphics card
-  const small = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }).getContext('2d', { willReadFrequently: true }); small.drawImage(c, 0, 0, 256, 256)
-  const px = small.getImageData(0, 0, 256, 256).data, colour = (X, Z) => { const i = (Math.min(255, Math.max(0, Math.floor((Z / SPAN + 0.5) * 256))) * 256 + Math.min(255, Math.max(0, Math.floor((X / SPAN + 0.5) * 256)))) * 4; return [px[i], px[i + 1], px[i + 2]] }
+  x.save(); x.translate(0, size); x.scale(1, -1); x.drawImage(photo, 0, 0, size, size); x.restore() // the photo is kept upside down for the graphics card
+  const tiny = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }).getContext('2d', { willReadFrequently: true }); tiny.drawImage(c, 0, 0, 256, 256)
+  const px = tiny.getImageData(0, 0, 256, 256).data, colour = (X, Z) => { const i = (Math.min(255, Math.max(0, Math.floor((Z / SPAN + 0.5) * 256))) * 256 + Math.min(255, Math.max(0, Math.floor((X / SPAN + 0.5) * 256)))) * 4; return [px[i], px[i + 1], px[i + 2]] }
 
   x.translate(size / 2, size / 2); x.scale(k, k); x.lineJoin = x.lineCap = 'round'
   const trace = (way, shut) => { x.beginPath(); way.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); if (shut) x.closePath() }
@@ -136,8 +134,9 @@ function greenery(paint, count) {
   return [plant(mergeGeometries(clump), bushes, material(THREE.FrontSide), () => 4 + rnd() ** 2 * 8), plant(mergeGeometries(palm), palms, material(THREE.DoubleSide), () => 10 + rnd() * 6)]
 }
 
+// photo: the satellite view of the same square
 export function makeSite(photo, small) {
-  const g = new THREE.Group(), things = new THREE.Group(), paint = paintGround(photo, small ? 2048 : 4096)
+  const g = new THREE.Group(), things = new THREE.Group(), paint = paintGround(photo, small ? 2048 : 4096, small)
   const { solid, lamps } = structures(paint)
   const walls = new THREE.Mesh(solid, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 })); walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false
   things.add(walls, ...greenery(paint, small ? 1400 : 3200))

@@ -13,7 +13,7 @@ import { makeCabin } from './cabin.js'
 import { makeCrowd, makeGlare, SCREEN, frameCrowd, shoreAt, heard, EYE } from './crowd.js'
 import { makeSurface, makeLift } from './astronaut.js'
 import { walk, startWalk, stepWalk, skipRide, leaveWalk, jumpUp, plantFlag, takeFlag, still, groundUnder, blocks, now, onEarth } from './walk.js'
-import { loadTexture } from './textures.js'
+import { loadTexture, flightTexture, smallScreen } from './textures.js'
 import { loadGround } from './Ground.jsx'
 import { loadStars, bvTint } from './Tonight.jsx'
 import places from './places.json'
@@ -197,7 +197,7 @@ function softShadows() {
   return soft
 }
 
-function Flight({ plan, maps, land, stars, labels, onDrawn }) {
+function Flight({ plan, maps, padPhoto, land, stars, labels, onDrawn }) {
   const { gl, camera, size } = useThree()
   const k = useMemo(() => {
     gl.shadowMap.enabled = true; gl.shadowMap.type = softShadows() ? THREE.PCFShadowMap : THREE.BasicShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05
@@ -218,7 +218,7 @@ function Flight({ plan, maps, land, stars, labels, onDrawn }) {
     const paths = new THREE.Group(), ahead = line(way, '#8d8b87', 0.45), done = line(way, '#e5a84b', 1), orbit = mars ? line(loopOf(A.Body.Mars, plan.t0, 687), '#a8694a', 0.45) : line(Array.from({ length: 200 }, (_, i) => plan.moon(-3600 + (i / 199) * (plan.marks.land + 7200))), '#6d7a92', 0.4)
     paths.add(ahead, done, orbit); if (mars) paths.add(line(loopOf(A.Body.Earth, plan.t0, 365.25), '#6d7a92', 0.5)); far.add(dots, sky, paths)
 
-    const mats = makeMaterials(), ship = makeShip(mats, plan.to), tanker = makeShip(mats, 'tanker'), heat = makeHeat(), booster = makeBooster(mats), pad = makePad(mats), base39 = makeSite(maps[3].image, Math.min(innerWidth, innerHeight) < 600); pad.add(base39)
+    const mats = makeMaterials(), ship = makeShip(mats, plan.to), tanker = makeShip(mats, 'tanker'), heat = makeHeat(), booster = makeBooster(mats), pad = makePad(mats), base39 = makeSite(padPhoto, smallScreen()); pad.add(base39)
     const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25
     const fill = new THREE.HemisphereLight('#9db8e0', '#5a4f42', 0.5), glow = new THREE.PointLight('#ffab60', 0, 0, 1.6), glow2 = glow.clone()
     const cloud = puffs(0, plan), trail = puffs(1, plan), dust = puffs(2, plan); pad.add(cloud, trail)
@@ -470,13 +470,13 @@ export function LaunchStage({ onReady, onFail }) {
     const start = async () => {
       await new Promise((r) => setTimeout(r, 30)) // let the page draw first
       prepare()
-      const [textures, ground, stars] = await Promise.all([
-        Promise.all([['earth_day'], ['earth_night'], ['earth_clouds'], ['cape_near'], ['cape_wide'], ...(mission.to === 'mars' ? [['mars']] : [['moon_4k'], ['moon_normal', { data: true }]])].map((a) => loadTexture(...a))),
-        loadGround(places.find((p) => p.id === mission.plan.site.id), true).catch(() => null), loadStars().catch(() => ({ stars: [] })),
+      const [textures, ground, stars, photo] = await Promise.all([
+        Promise.all([['earth_day'], ['earth_night'], ['earth_clouds'], ['cape_near'], ['cape_wide'], ...(mission.to === 'mars' ? [['mars']] : [['moon_4k'], ['moon_normal', { data: true }]])].map((a) => flightTexture(...a))),
+        loadGround(places.find((p) => p.id === mission.plan.site.id), true).catch(() => null), loadStars().catch(() => ({ stars: [] })), loadTexture('cape_pad'),
       ])
-      land = ground; maps = textures.map((t) => { const c = t.clone(); c.needsUpdate = true; return c })
-      if (dead) { land?.dispose(); return }
-      setData({ plan: mission.plan, maps, land, stars }); onReady(true)
+      land = ground; maps = textures
+      if (dead) { land?.dispose(); maps.forEach((t) => { t.dispose(); t.onUpdate?.() }); return }
+      setData({ plan: mission.plan, maps, padPhoto: photo.image, land, stars }); onReady(true)
     }
     start().catch((e) => { console.error(e); if (!dead) onFail() })
     return () => { dead = true; mission.playing = false; hush(); onReady(false); rumble(0); maps.forEach((t) => t.dispose()); land?.dispose() }

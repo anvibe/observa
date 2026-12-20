@@ -58,19 +58,55 @@ export class Plume extends THREE.Group {
   }
 }
 
-// What you see through the open door: a small airlock, lit from above
-function doorway() {
-  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 400 }), x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 400)
-  g.addColorStop(0, '#b99a70'); g.addColorStop(0.6, '#6d5a43'); g.addColorStop(1, '#2d2620'); x.fillStyle = g; x.fillRect(0, 0, 256, 400)
-  x.fillStyle = 'rgba(20,18,16,.55)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(62, 46); x.lineTo(62, 330); x.lineTo(0, 400); x.moveTo(256, 0); x.lineTo(194, 46); x.lineTo(194, 330); x.lineTo(256, 400); x.fill()
-  x.strokeStyle = 'rgba(20,18,16,.8)'; x.lineWidth = 5; x.beginPath(); x.roundRect(84, 92, 88, 232, 26); x.stroke(); x.fillStyle = '#ffe2b0'; x.fillRect(84, 52, 88, 9); x.strokeRect(2, 2, 252, 396)
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+// The crew door: a real hole in the hull on the -X side, four of the 64 hull facets wide, with an airlock behind it
+const SILL = 22.8, HEAD = 25.8, GAP = Math.PI / 8, HALF = 4.5 * Math.sin(GAP / 2)
+// The white part of the hull, from 14 to 34 m, with or without the hole
+function hull(open) {
+  if (!open) return [cyl(4.5, 4.5, 20, 14, 64, true)]
+  const ring = (a, b, seg, from, arc) => {
+    const g = new THREE.CylinderGeometry(4.5, 4.5, b - a, seg, 1, true, from, arc).translate(0, (a + b) / 2, 0), uv = g.attributes.uv, y = g.attributes.position
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (from + uv.getX(i) * arc) / (Math.PI * 2), (y.getY(i) - 14) / 20); return g // the seams run on past the hole
+  }
+  return [ring(14, SILL, 64, 0, Math.PI * 2), ring(HEAD, 34, 64, 0, Math.PI * 2), ring(SILL, HEAD, 60, -Math.PI / 2 + GAP / 2, Math.PI * 2 - GAP)]
+}
+// A plate bent round the hull: inner radius, thickness, angles from the middle of the door, heights
+function plate(r, t, a0, a1, y0, y1) {
+  const g = new THREE.BoxGeometry(t, y1 - y0, 1, 1, 1, 12), p = g.attributes.position
+  for (let i = 0; i < p.count; i++) { const R = r + t / 2 - p.getX(i), a = a0 + (p.getZ(i) + 0.5) * (a1 - a0); p.setXYZ(i, -Math.cos(a) * R, p.getY(i) + (y0 + y1) / 2, Math.sin(a) * R) }
+  g.computeVertexNormals(); return g
+}
+function airlock(m) {
+  const g = new THREE.Group(), back = -1.5, front = -4.46, tall = HEAD - SILL, mid = (SILL + HEAD) / 2, glow = new THREE.MeshBasicMaterial({ color: '#ffe9c4' })
+  // Walls with the light of the lamps painted in: brightest near the ceiling, darker in the corners
+  const room = new THREE.BoxGeometry(back - front, tall, HALF * 2, 12, 12, 8).translate((front + back) / 2, mid, 0), p = room.attributes.position, n = room.attributes.normal, c = new Float32Array(p.count * 3), wall = new THREE.Color('#cfc6b6'), deck = new THREE.Color('#6f6a62'), k = new THREE.Color()
+  for (let i = 0; i < p.count; i++) {
+    const h = (p.getY(i) - SILL) / tall, side = Math.abs(p.getZ(i)) / HALF, deep = (p.getX(i) - front) / (back - front), floor = Math.abs(n.getY(i)) > 0.5 && h < 0.5, end = Math.abs(n.getX(i)) > 0.5
+    k.copy(floor ? deck : wall).multiplyScalar((0.26 + 0.6 * h) * (floor ? 1.9 - 0.7 * side : 1) * (end ? 1 - 0.35 * side ** 4 : 0.82) * (0.8 + 0.2 * Math.sin(Math.PI * Math.min(1, Math.max(0, deep))))).toArray(c, i * 3)
+  }
+  room.setAttribute('color', new THREE.BufferAttribute(c, 3))
+  const faces = [...room.index.array]; room.setIndex(faces.filter((_, i) => { const t = i - (i % 3); return ![0, 1, 2].every((j) => p.getX(faces[t + j]) < front + 1e-3) })); room.clearGroups() // no wall on the side of the door
+  g.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })))
+  const bar = (r, h, x, y, z, flat) => { const q = new THREE.CylinderGeometry(r, r, h, 10); if (flat) q.rotateZ(Math.PI / 2); return q.translate(x, y, z) }
+  g.add(join([-1, 1].map((z) => box(2.2, 0.04, 0.09, -3, HEAD - 0.03, z * 0.55)), glow))
+  g.add(join([...[-1, 1].flatMap((z) => [bar(0.022, 1.9, -2.9, SILL + 1.15, z * (HALF - 0.08), true), bar(0.016, 0.08, -3.75, SILL + 1.15, z * (HALF - 0.04)), box(0.5, 0.75, 0.1, -2.1, SILL + 1.95, z * (HALF - 0.05))]), box(0.05, 1.95, 1.0, back - 0.02, SILL + 1.1, 0)], m.grey))
+  g.add(join([box(0.07, 0.34, 0.34, back - 0.02, SILL + 1.55, 0), box(0.09, 0.05, 0.3, back - 0.02, SILL + 1.05, 0.2)], m.dark))
+  g.add(join([box(0.5, 0.06, HALF * 2, -4.62, SILL - 0.03, 0)], m.grey)) // a step across to the lift
+  // The golden inner door: two halves that slide into the walls
+  const gold = new THREE.MeshStandardMaterial({ color: '#c2934f', metalness: 0.35, roughness: 0.5, emissive: '#6b4a22', emissiveIntensity: 0.75 }), trim = new THREE.MeshStandardMaterial({ color: '#5c4122', metalness: 0.3, roughness: 0.6, emissive: '#2c1d0d' }), X = -4.06
+  g.leaves = [-1, 1].map((s) => {
+    const leaf = new THREE.Group(), z = (s * HALF) / 2; leaf.side = s
+    leaf.add(join([box(0.07, tall, HALF - 0.004, X, mid, z)], gold), join([...[0.14, 1, 2, 2.86].map((y) => box(0.1, 0.035, HALF - 0.06, X, SILL + y, z)), box(0.1, tall, 0.03, X, mid, s * 0.02), box(0.11, 0.5, 0.05, X, SILL + 1.25, s * 0.14)], trim), join([box(0.1, 0.42, 0.2, X, SILL + 1.85, s * 0.45)], m.dark), join([box(0.104, 0.36, 0.14, X, SILL + 1.85, s * 0.45)], glow))
+    g.add(leaf); return leaf
+  })
+  g.traverse((o) => { if (o.isMesh && o.material === glow) o.castShadow = o.receiveShadow = false })
+  g.set = (k) => { for (const l of g.leaves) l.position.z = l.side * k * (HALF + 0.02) }
+  return g
 }
 
 export function makeShip(m, kind = 'moon') { // moon, mars or tanker
   const g = new THREE.Group(), nose = [], lands = kind !== 'tanker'
   for (let i = 0; i <= 30; i++) { const t = i / 30; nose.push(new THREE.Vector2(4.5 * Math.sqrt(Math.max(0, 1 - t ** 1.9)), 34 + t * 18)) }
-  g.add(join([cyl(4.5, 4.5, 12, 2)], m.steel), join([cyl(4.5, 4.5, 20, 14, 64, true), new THREE.LatheGeometry(nose, 64)], m.white))
+  g.add(join([cyl(4.5, 4.5, 12, 2)], m.steel), join([...hull(lands), new THREE.LatheGeometry(nose, 64)], m.white))
   g.add(join([cyl(4.53, 4.53, 0.5, 2, 64, true), cyl(4.54, 4.54, 0.35, 14, 64, true), cyl(4.53, 4.53, 0.25, 34, 64, true)], m.dark))
   // Solar band, windows and the door the crew lift comes out of
   const panel = new THREE.CylinderGeometry(4.57, 4.57, 4.6, 5, 1, true, 0, 0.42).translate(0, 30.2, 0)
@@ -82,10 +118,10 @@ export function makeShip(m, kind = 'moon') { // moon, mars or tanker
   }
   if (lands) g.add(join([...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => box(0.16, 0.9, 0.62, 3.83, 0, 0).rotateZ(0.16).rotateY(a + (kind === 'mars' ? Math.PI : 0)).translate(0, 41.2, 0))], m.dark))
   if (lands) { // the crew door, on the side between two legs
-    const curve = (r, w, h, y) => new THREE.CylinderGeometry(r, r, h, 16, 1, true, -Math.PI / 2 - w / 2, w).translate(0, y, 0)
-    const lit = new THREE.Mesh(curve(4.525, 0.46, 3.2, 24.4), new THREE.MeshBasicMaterial({ map: doorway() })); lit.visible = false
-    g.door = new THREE.Group(); g.door.add(join([curve(4.6, 0.48, 3.4, 24.5)], m.dark), join([curve(4.615, 0.4, 3.0, 24.5)], m.grey)); g.add(lit, g.door)
-    g.setDoor = (k) => { g.door.rotation.y = k * 0.5; lit.visible = k > 0 }
+    const a = GAP / 2, b = a + 0.035, room = airlock(m), y0 = SILL - 0.14, y1 = HEAD + 0.14
+    g.add(join([plate(4.49, 0.06, -b, -a, y0, y1), plate(4.49, 0.06, a, b, y0, y1), plate(4.49, 0.06, -b, b, y0, SILL), plate(4.49, 0.06, -b, b, HEAD, y1)], m.dark))
+    g.door = new THREE.Group(); g.door.add(join([plate(4.56, 0.09, -a - 0.015, a + 0.015, SILL - 0.06, HEAD + 0.06)], m.grey), join([plate(4.56, 0.1, -0.1, 0.1, SILL + 0.45, SILL + 0.49), plate(4.56, 0.1, -0.1, 0.1, HEAD - 0.49, HEAD - 0.45), plate(4.56, 0.12, 0.12, 0.135, SILL + 1, SILL + 1.6), plate(4.56, 0.105, -0.045, 0.045, SILL + 1.7, SILL + 2.1)], m.dark)); g.add(room, g.door)
+    g.setDoor = (k, inner = 0) => { g.door.rotation.y = k * 0.5; room.visible = k > 0; room.set(inner) }; g.setDoor(0)
   }
   const eng = bells([[3, 1.15, 0.8], [3, 2.9, 1.25, 0.5]], 1.5, m.bell); eng.position.y = 2.6; g.add(join([cyl(4.1, 4.1, 0.2, 2.3)], m.dark), eng)
   // Legs fold against the skirt and swing out

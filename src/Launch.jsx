@@ -288,7 +288,7 @@ function Flight({ plan, maps, land, stars, labels }) {
 
     // Vehicles
     const mark = plan.marks, stand = (o, base, axis) => { set3(o.position, rel(base)); const zz = across(plan, w, axis); basis(o, cross(axis, zz), axis, zz) }
-    stand(k.ship, w.base, w.ship.axis); k.ship.setLegs(w.legs); k.ship.setDoor(walk.door); k.lift.visible = walk.been; if (walk.been) k.lift.set(walk.lift)
+    stand(k.ship, w.base, w.ship.axis); k.ship.setLegs(w.legs); k.ship.setDoor(walk.door, walk.inner); k.lift.visible = walk.been; if (walk.been) k.lift.set(walk.lift)
     const thin = k.mars && w.onMoon, high = thin ? Math.max(0, len(sub(w.base, w.moon)) - plan.dest.R) : 0
     const alt = thin ? 34 + high * 0.8 : w.onMoon ? 500 : len(w.base) - RE
     k.ship.plume.set(w.joined ? 0 : w.ship.fire ? Math.max(w.ship.fire, 0.25) : 0, clamp(w.ship.n / 6, 0.15, 1), alt, time)

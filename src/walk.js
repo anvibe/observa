@@ -5,7 +5,7 @@ const LIFT = 5.95, EDGE = 1000, RIDE = 11
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
-const fresh = () => ({ on: false, been: false, phase: 'out', t: 0, x: 0, y: 0, z: 0, vy: 0, air: false, heading: 0, pace: 0, stride: 0, steps: 0, out: 0, lift: DOOR + FEET, door: 0,
+const fresh = () => ({ on: false, been: false, phase: 'out', t: 0, x: 0, y: 0, z: 0, vy: 0, air: false, heading: 0, pace: 0, stride: 0, steps: 0, out: 0, lift: DOOR + FEET, door: 0, inner: 0,
   yaw: 0, pitch: 0.3, zoom: 1, dist: 11, held: 0, flag: 'ship', planting: 0, spot: null, planted: 0, prints: [], kicks: [], far: false })
 export const walk = { ...fresh(), view: 'follow', keys: new Set(), stick: [0, 0], run: false }
 if (typeof window !== 'undefined') window.__walk = walk
@@ -16,9 +16,9 @@ export const still = () => { walk.keys.clear(); walk.stick = [0, 0] }
 // out: the heading the door faces
 export function startWalk(out, view = 'follow') {
   if (walk.been) { walk.on = true; walk.view = view; return } // back to where you stood
-  Object.assign(walk, fresh(), { on: true, been: true, out, heading: out, yaw: out + Math.PI + 0.8, view })
+  Object.assign(walk, fresh(), { on: true, been: true, out, heading: out, yaw: out + Math.PI + 0.45, view })
 }
-export function skipRide() { if (walk.phase !== 'free') { walk.t = 99; walk.phase = 'off'; walk.lift = DECK; walk.door = 1; stand(12); free() } }
+export function skipRide() { if (walk.phase !== 'free') { walk.t = 99; walk.phase = 'off'; walk.lift = DECK; walk.door = walk.inner = 1; stand(12); free() } }
 const stand = (r) => { walk.x = Math.sin(walk.out) * r; walk.z = Math.cos(walk.out) * r; walk.heading = walk.out }
 const free = () => { Object.assign(walk, { phase: 'free', flag: 'hand', yaw: walk.out + 0.35, pitch: 0.16, dist: 5.5, y: 0 }) }
 
@@ -61,9 +61,10 @@ export function stepWalk(dt, { g, ground, solid, look = true }) {
   if (w.phase !== 'free') {
     const inside = w.view === 'inside'
     if (w.phase === 'out') {
-      w.door = smooth(w.t / 1.6); const f = clamp((w.t - 1.5) / 1.9, 0, 1), r = 3.4 + (LIFT - 3.4) * f; w.pace = f > 0 && f < 1 ? 1.34 : 0; stand(r); w.y = top
-      aim(inside ? out + 0.2 : out + Math.PI + 0.8, inside ? 0.1 : 0.3, 11, 2); w.stride += w.pace * dt * 3.4
-      if (w.t > 4) { w.phase = 'lift'; w.t = 0 }
+      w.door = smooth(w.t / 1.5); w.inner = smooth((w.t - 1.3) / 1.5) // the outer door, then the golden one, then the way is free
+      const f = clamp((w.t - 2.7) / 2.7, 0, 1), r = 2.4 + (LIFT - 2.4) * f; w.pace = f > 0 && f < 1 ? 1.34 : 0; stand(r); w.y = top
+      aim(inside ? out : out + Math.PI + 0.45, inside ? 0.05 : 0.22, 9.5, 2); w.stride += w.pace * dt * 3.4
+      if (w.t > 5.8) { w.phase = 'lift'; w.t = 0 }
     } else if (w.phase === 'lift') {
       const f = w.t / RIDE, e = f < 0.12 ? (f * f) / 0.2112 : f > 0.88 ? 1 - ((1 - f) ** 2) / 0.2112 : (f - 0.06) / 0.88
       w.lift = top + (DECK - top) * clamp(e, 0, 1); w.y = w.lift; w.pace = 0; stand(LIFT); aim(inside ? out + 0.2 : out + Math.PI + 0.8 - 1.1 * smooth(f * 1.4 - 0.3), inside ? 0.1 : 0.32 - 0.24 * f, 11 - 3 * f, 2)

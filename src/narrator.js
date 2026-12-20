@@ -6,7 +6,7 @@ import { soundOn, score, effect, radio, duck } from './sound.js'
 
 export const caption = { who: '', text: '', until: 0 }
 const NAMES = { host: 'Live', control: 'Mission control', crew: 'Crew' }, TONE = { host: [1.1, 1.06], control: [1.04, 0.88], crew: [1.06, 1] }
-const st = { plan: null, seek: -1, lines: [], fx: [], i: 0, j: 0, wait: null, busy: 0, now: null, was: false, foot: '' }
+const st = { plan: null, seek: -1, lines: [], fx: [], i: 0, j: 0, wait: null, after: null, quoted: false, busy: 0, now: null, was: false, foot: '' }
 const speech = typeof window !== 'undefined' ? window.speechSynthesis : null, clock = () => performance.now() / 1000
 
 // The best three different English voices this browser has
@@ -20,7 +20,7 @@ let live = null
 const short = (l) => !!l && l.text.length < 6 // the numbers of the countdown never wait for each other
 function stop() { const was = live; live = null; if (was || speech?.speaking) speech?.cancel(); st.busy = 0; st.now = null; duck(false); radio(false) }
 function speak(line) {
-  stop(); const len = speakFor(line.text); st.now = line; st.busy = clock() + len; Object.assign(caption, { who: NAMES[line.who], text: line.text, until: clock() + len + 1.1 })
+  stop(); const len = speakFor(line.text); st.now = line; st.busy = clock() + len; Object.assign(caption, { who: line.name || NAMES[line.who], text: line.text, until: clock() + len + 1.1 })
   if (!soundOn() || !speech) return
   const voice = cast(speech.getVoices())[line.who]; if (!voice) return
   const u = new SpeechSynthesisUtterance(line.text), loud = line.text.includes('!'); u.voice = voice; u.lang = voice.lang; u.rate = TONE[line.who][0] + (loud ? 0.05 : 0); u.pitch = TONE[line.who][1] + (loud ? 0.1 : 0)
@@ -29,7 +29,7 @@ function speak(line) {
 }
 // Safari only speaks later if something was said during a click
 export function wakeVoice() { if (!speech) return; speech.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speech.speak(u) }
-export function hush() { stop(); st.wait = null; caption.until = 0; score(null); st.plan = null }
+export function hush() { stop(); st.wait = st.after = null; caption.until = 0; score(null); st.plan = null }
 
 // On foot there is no timeline, so what you do sets the words
 function onFoot() {
@@ -37,13 +37,19 @@ function onFoot() {
   if (now === st.foot) return; const before = st.foot; st.foot = now; if (!now || (before === 'flag' && now === 'free')) return
   if (now === 'out') st.wait = { who: 'crew', text: 'Opening the door. Here I go.' }
   if (now === 'free') { st.wait = { who: 'crew', text: `My boots are on ${goal}!` }; effect('clap') }
-  if (now === 'flag' && before) { st.wait = { who: 'host', text: `The flag is up! What a day. What a view!` }; effect('cheer') }
+  if (now === 'out' && before === '') st.quoted = walk.flag === 'ground'
+  if (now === 'flag' && before) {
+    const up = { who: 'host', text: 'The flag is up! What a day. What a view!' }
+    if (st.quoted) st.wait = up
+    else { st.wait = mars ? { who: 'crew', text: 'From the blue planet to the red one. Hello, Mars.' } : { who: 'crew', name: 'Crew, in Neil Armstrong’s words', text: 'That’s one small step for a man, one giant leap for mankind.' }; st.after = up; st.quoted = true }
+  }
+  if (now !== 'flag') st.after = null
 }
 
 export function narrate() {
   const { plan, s, playing } = mission; if (!plan) return
   if (st.plan !== plan) { st.plan = plan; st.lines = commentary(plan, mission.parts, showAt); st.fx = moments(plan, showAt); st.seek = -1 }
-  if (st.seek !== mission.seek) { st.seek = mission.seek; stop(); st.wait = null; caption.until = 0; const next = (l) => { const i = l.findIndex((x) => x.s >= s - 0.05); return i < 0 ? l.length : i }; st.i = next(st.lines); st.j = next(st.fx) }
+  if (st.seek !== mission.seek) { st.seek = mission.seek; stop(); st.wait = st.after = null; caption.until = 0; const next = (l) => { const i = l.findIndex((x) => x.s >= s - 0.05); return i < 0 ? l.length : i }; st.i = next(st.lines); st.j = next(st.fx) }
   const over = s >= mission.total - 0.01
   if (st.was && !playing && !over) { const k = st.lines.indexOf(st.now || st.wait); if (k >= 0) st.i = k; stop(); st.wait = null; caption.until = 0 } // said again from the start when the flight goes on
   st.was = playing
@@ -53,6 +59,7 @@ export function narrate() {
   }
   if (live && !soundOn()) stop()
   onFoot()
+  if (st.after && !st.wait && clock() > st.busy) { st.wait = st.after; st.after = null; effect('cheer') }
   if (st.wait && (clock() > st.busy || clock() > st.late)) { const l = st.wait; st.wait = null; speak(l) }
   score(playing || walk.on || over ? moodAt(plan, mission.T, partAt(s).phase, over) : 'still')
 }

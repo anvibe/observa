@@ -11,6 +11,11 @@ test('the ride goes from the door to the ground and hands over control', () => {
   assert.equal(walk.phase, 'free'); assert.ok(Math.abs(walk.y) < 1e-9); assert.equal(walk.flag, 'hand')
   assert.ok(Math.abs(Math.atan2(walk.x, walk.z) - 1.1) < 1e-6, 'straight out of the door')
 })
+test('both doors are open before the astronaut passes them', () => {
+  resetWalk(); startWalk(0); let saw = 0
+  run(6, {}, () => { const r = Math.hypot(walk.x, walk.z); if (walk.inner > 0) assert.ok(walk.door > 0.9, 'outer door first'); if (r > 3.4) { saw++; assert.equal(walk.inner, 1, 'golden door') } if (r > 3.8) assert.equal(walk.door, 1, 'outer door') })
+  assert.ok(saw > 30); skipRide(); assert.equal(walk.inner, 1); resetWalk(); assert.equal(walk.inner, 0)
+})
 test('jumps match the gravity', () => {
   for (const g of [1.62, 3.73]) {
     ready(); jumpUp(g); const v = walk.vy; let top = 0, t = 0; while (walk.air) { stepWalk(1 / 60, { g, ground: flat, solid: [] }); top = Math.max(top, walk.y); t += 1 / 60 }
